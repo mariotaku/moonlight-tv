@@ -293,10 +293,12 @@ void vdec_stat_submit(const struct VIDEO_STATS *src, unsigned long now) {
     // Epoch before enabled: a switch-on bumps the epoch first, so seeing it enabled here means any
     // sample queried below was taken after ss4s cleared its counter, or carries a stale epoch.
     int epoch = vdec_stats_epoch();
-    if (!SDL_AtomicGet(&vdec_stats_enabled)) {
-        // Nothing is sampled while hidden
+    bool stats_visible = SDL_AtomicGet(&vdec_stats_enabled) != 0;
+#ifndef MOONLIGHT_BENCH_STATS
+    if (!stats_visible) {
         return;
     }
+#endif
     struct VIDEO_INFO info = vdec_stream_info;
     int latencyUs = 0;
     if (SS4S_PlayerGetVideoLatency(player, 0, &latencyUs)) {
@@ -307,7 +309,19 @@ void vdec_stat_submit(const struct VIDEO_STATS *src, unsigned long now) {
         stats.avgDecoderLatency = 0;
         info.has_decoder_latency = false;
     }
-    vdec_stats_post(&stats, &info, epoch);
+#ifdef MOONLIGHT_BENCH_STATS
+    // Capture raw counters for accurate offline aggregation, not overlay-rounded FPS.
+    // Only one line per ~second; absent decoder latency is represented as -1.
+    commons_log_info("Benchmark",
+                     "ML_BENCH_V1 duration_ms=%lu total=%u received=%u submitted=%u dropped=%u "
+                     "host_01ms=%u submit_us=%u decoder_us=%d rtt_ms=%u rtt_var_ms=%u",
+                     delta, stats.totalFrames, stats.receivedFrames, stats.submittedFrames,
+                     stats.networkDroppedFrames, stats.totalCaptureLatency,
+                     stats.totalSubmitTimeUs, info.has_decoder_latency ? latencyUs : -1, stats.rtt, stats.rttVariance);
+#endif
+    if (stats_visible) {
+        vdec_stats_post(&stats, &info, epoch);
+    }
 }
 
 void stream_info_parse_size(PDECODE_UNIT decodeUnit, struct VIDEO_INFO *info) {
