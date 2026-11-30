@@ -258,6 +258,12 @@ void session_config_init(app_t *app, session_config_t *config, const SERVER_DATA
     config->touchpad_multitouch = app_config->touchpad_multitouch;
     config->touchpad_natural_scroll = app_config->touchpad_natural_scroll;
     config->hardware_mouse = app_config->hardware_mouse;
+#if TARGET_WEBOS
+    /* Use the same SDL input path as the launcher on webOS 6. */
+    if (app->os_info.version.major == 6) {
+        config->hardware_mouse = false;
+    }
+#endif
     config->local_audio = app_config->localaudio;
     config->view_only = app_config->viewonly;
     config->sops = app_config->sops;
