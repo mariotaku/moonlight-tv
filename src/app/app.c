@@ -135,6 +135,11 @@ void app_deinit(app_t *app) {
 void app_run_loop(app_t *app) {
     app_process_events(app);
     lv_task_handler();
+#if TARGET_WEBOS
+    if (app->session != NULL) {
+        session_update_webos_gui(app->session);
+    }
+#endif
     SDL_Delay(1);
 }
 
