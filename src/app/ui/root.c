@@ -146,6 +146,24 @@ bool ui_render_background() {
     return false;
 }
 
+void ui_start_streaming(app_t *app, const uuidstr_t *uuid, int app_id, const char *app_name) {
+    if (app->ui.fm == NULL || app->session != NULL) {
+        return;
+    }
+    streaming_scene_arg_t args = {
+            .global = app,
+            .uuid = *uuid,
+            .app = {
+                    .name = (char *) app_name,
+                    .id = app_id,
+                    .hdr = 0,
+                    .next = NULL
+            }
+    };
+    lv_fragment_t *fragment = lv_fragment_create(&streaming_controller_class, &args);
+    lv_fragment_manager_push(app->ui.fm, fragment, &app->ui.container);
+}
+
 bool ui_dispatch_userevent(app_t *app, int which, void *data1, void *data2) {
     bool handled = false;
     ui_userevent_t userdata = {data1, data2};
@@ -171,6 +189,11 @@ bool ui_dispatch_userevent(app_t *app, int which, void *data1, void *data2) {
                 app_set_keep_awake(app, true);
                 streaming_enter_fullscreen(app->session);
                 last_pts = 0;
+                // The stream is now ongoing: track it so it can be resumed/switched to.
+                uuidstr_t uuid;
+                session_get_uuid(app->session, &uuid);
+                app_streamlist_add(app, &uuid, session_get_app_id(app->session),
+                                   session_get_app_name(app->session));
                 return true;
             }
             case USER_STREAM_CLOSE: {
@@ -195,6 +218,12 @@ bool ui_dispatch_userevent(app_t *app, int which, void *data1, void *data2) {
                 return true;
             }
             case USER_STREAM_FINISHED: {
+                if (app->session != NULL && session_get_quitapp(app->session)) {
+                    // The game was quit on the host, so the stream is no longer ongoing.
+                    uuidstr_t uuid;
+                    session_get_uuid(app->session, &uuid);
+                    app_streamlist_remove(app, &uuid, session_get_app_id(app->session));
+                }
                 if (streaming_errno != 0) {
                     session_error();
                     break;

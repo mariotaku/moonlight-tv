@@ -126,6 +126,22 @@ void session_interrupt(session_t *session, bool quitapp, streaming_interrupt_rea
     SDL_UnlockMutex(session->mutex);
 }
 
+void session_get_uuid(const session_t *session, uuidstr_t *out) {
+    uuidstr_fromstr(out, session->server->uuid);
+}
+
+int session_get_app_id(const session_t *session) {
+    return session->app_id;
+}
+
+const char *session_get_app_name(const session_t *session) {
+    return session->app_name;
+}
+
+bool session_get_quitapp(const session_t *session) {
+    return session->quitapp;
+}
+
 bool session_accepting_input(session_t *session) {
     return session->input.started && !ui_should_block_input();
 }
