@@ -66,6 +66,8 @@ static int keydown_count = 0;
 
 #if TARGET_WEBOS
 
+#include "platform/webos/keyboard_evdev.h"
+
 bool stream_input_webos_intercept_remote_keys(stream_input_t *input, const SDL_KeyboardEvent *event, short *keyCode);
 
 #endif
@@ -129,6 +131,12 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
     short keyCode = 0;
 #if TARGET_WEBOS
     if (stream_input_webos_intercept_remote_keys(input, event, &keyCode)) {
+        return;
+    }
+    // While physical keyboards are grabbed, their keys arrive as injected events. If the
+    // compositor still forwards a copy of the same key, drop it so the host does not get it
+    // twice. Remote buttons mapped above (keyCode already set) are never dropped.
+    if (keyCode == 0 && !keyboard_evdev_is_injected(event) && keyboard_evdev_busy(input->keyboard_evdev)) {
         return;
     }
 #endif
