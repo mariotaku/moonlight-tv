@@ -56,6 +56,7 @@ lv_obj_t *pref_dropdown_fps(lv_obj_t *parent, const int *options, int max, int *
     num_entries++;
 
     pref_dropdown_int_entry_t *entries = lv_mem_alloc(sizeof(pref_dropdown_int_entry_t) * num_entries);
+    lv_memset_00(entries, sizeof(pref_dropdown_int_entry_t) * num_entries);
     char buf[32];
     for (int i = 0; i < num_options; i++) {
         snprintf(buf, sizeof(buf), locstr("%d FPS"), options[i]);
