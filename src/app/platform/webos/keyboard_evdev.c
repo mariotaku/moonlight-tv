@@ -57,6 +57,20 @@ static bool is_keyboard(int fd, char *name, size_t name_len) {
         return false;
     }
 
+    /* Only grab keyboards that are physically attached. webOS also exposes virtual key
+     * devices ("CHECK INPUT", "Bluetooth-audio-source", "IoT keypad", ...) that advertise
+     * every key code, have no physical path, and carry system remote buttons such as
+     * Settings. Grabbing those takes the buttons away from the compositor. */
+    struct input_id id;
+    if (ioctl(fd, EVIOCGID, &id) < 0 || (id.bustype != BUS_USB && id.bustype != BUS_BLUETOOTH)) {
+        return false;
+    }
+    char phys[64];
+    memset(phys, 0, sizeof(phys));
+    if (ioctl(fd, EVIOCGPHYS(sizeof(phys) - 1), phys) < 0 || phys[0] == '\0') {
+        return false;
+    }
+
     unsigned char keycaps[(KEY_MAX / 8) + 1];
     memset(keycaps, 0, sizeof(keycaps));
     if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keycaps)), keycaps) < 0) {
