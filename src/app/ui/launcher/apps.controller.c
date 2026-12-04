@@ -498,10 +498,24 @@ static void appload_loaded(apploader_list_t *apps, void *userdata) {
     }
     int num_changes = -1;
     lv_gridview_data_change_t *changes = apps_list_detect_change(fragment->apploader_apps, apps, &num_changes);
-    if (num_changes != 0) {
-        lv_gridview_focus(fragment->applist, -1);
+    if (num_changes == 0 && changes == NULL && fragment->apploader_apps != NULL &&
+        adapter_item_count(fragment->applist, fragment->apploader_apps) ==
+        adapter_item_count(fragment->applist, apps)) {
+        /*
+         * The host's app list is refreshed every few seconds (each mDNS discovery hit triggers
+         * on_host_updated -> apploader_load). Passing changes == NULL makes lv_gridview scrap and
+         * re-create every visible cell, which makes the grid flicker and tiles jump while the user
+         * is scrolling. Nothing moved, so pass an empty (non-NULL) change set: the gridview keeps
+         * its cells and scroll position and only rebinds them to the new data.
+         */
+        static const lv_gridview_data_change_t no_changes[1];
+        lv_gridview_set_data_advanced(fragment->applist, apps, no_changes, 0);
+    } else {
+        if (num_changes != 0) {
+            lv_gridview_focus(fragment->applist, -1);
+        }
+        lv_gridview_set_data_advanced(fragment->applist, apps, changes, num_changes);
     }
-    lv_gridview_set_data_advanced(fragment->applist, apps, changes, num_changes);
     if (changes != NULL) {
         free(changes);
     }
