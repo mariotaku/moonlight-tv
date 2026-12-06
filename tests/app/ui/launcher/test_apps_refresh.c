@@ -134,6 +134,7 @@ void test_changed_count_rebuilds_with_new_data(void) {
 
     load(make_list(2, "Fewer", 0, -1));
 
+    TEST_ASSERT_EQUAL_INT(2, visible_cells());
     assert_titles("Fewer", 2);
 }
 
@@ -174,8 +175,8 @@ void test_hidden_flag_change_rebuilds_to_new_visible_count(void) {
 
     load(make_list(4, "Game", 0, 1));
 
+    TEST_ASSERT_EQUAL_INT(1, visible_cells());
     assert_titles("Game", 1);
-    TEST_ASSERT_NOT_NULL(lv_gridview_get_item_view(apps->applist, 0));
 }
 
 void initSettings(app_settings_t *settings) {
