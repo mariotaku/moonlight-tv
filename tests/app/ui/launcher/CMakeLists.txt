@@ -1,0 +1,2 @@
+add_unit_test(test_apps_refresh test_apps_refresh.c)
+target_link_libraries(test_apps_refresh PRIVATE moonlight-test-e2e)
