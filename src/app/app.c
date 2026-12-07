@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <SDL.h>
 #include <assert.h>
+#include <string.h>
 #include "lvgl/lv_sdl_drv_input.h"
 #include "lvgl/lv_disp_drv_app.h"
 #include "lvgl/util/lv_app_utils.h"
@@ -104,6 +105,9 @@ int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *a
 void app_deinit(app_t *app) {
     app_bus_drain();
     app_session_destroy(app);
+    app_streamlist_clear(app);
+    free(app->pending_switch.app_name);
+    app->pending_switch.app_name = NULL;
     app_ui_close(&app->ui);
     app_ui_deinit(&app->ui);
     app_set_keep_awake(app, false);
@@ -132,10 +136,91 @@ void app_deinit(app_t *app) {
     commons_logging_deinit();
 }
 
+static void app_process_pending_switch(app_t *app);
+
 void app_run_loop(app_t *app) {
     app_process_events(app);
+    app_process_pending_switch(app);
     lv_task_handler();
     SDL_Delay(1);
+}
+
+#if TARGET_WEBOS
+// Handle the webOS remote channel up/down keys by rotating between connections
+// that have an ongoing stream. Returns true if the key was consumed.
+static bool app_handle_channel_key(app_t *app, SDL_Scancode scancode) {
+    int direction;
+    if (scancode == SDL_SCANCODE_WEBOS_CH_UP) {
+        direction = -1;
+    } else if (scancode == SDL_SCANCODE_WEBOS_CH_DOWN) {
+        direction = 1;
+    } else {
+        return false;
+    }
+
+    size_t count = app_streamlist_count(app);
+
+    if (app->session != NULL) {
+        // Currently streaming: switch to another ongoing stream.
+        if (app->has_pending_switch) {
+            // A switch is already in progress; ignore further presses until it completes.
+            return true;
+        }
+        if (count < 2) {
+            return false;
+        }
+        uuidstr_t cur_uuid;
+        session_get_uuid(app->session, &cur_uuid);
+        int cur = app_streamlist_find(app, &cur_uuid, session_get_app_id(app->session));
+        if (cur < 0) {
+            cur = 0;
+        }
+        int target = (cur + direction + (int) count) % (int) count;
+        if (target == cur) {
+            return false;
+        }
+        const streamlist_entry_t *entry = app_streamlist_at(app, target);
+        if (entry == NULL) {
+            return false;
+        }
+        // Remember the target and tear down the current session; the switch
+        // completes once the session has been destroyed.
+        app->pending_switch.uuid = entry->uuid;
+        app->pending_switch.app_id = entry->app_id;
+        free(app->pending_switch.app_name);
+        app->pending_switch.app_name = entry->app_name != NULL ? strdup(entry->app_name) : NULL;
+        app->has_pending_switch = true;
+        commons_log_info("Channel", "Switching stream to %s (id %d)", entry->app_name, entry->app_id);
+        session_interrupt(app->session, false, STREAMING_INTERRUPT_USER);
+        return true;
+    }
+
+    // Not streaming (launcher): connect to the most recent ongoing stream.
+    if (!app_ui_is_opened(&app->ui) || count == 0) {
+        return false;
+    }
+    const streamlist_entry_t *entry = app_streamlist_at(app, 0);
+    if (entry == NULL) {
+        return false;
+    }
+    commons_log_info("Channel", "Connecting to ongoing stream %s (id %d)", entry->app_name, entry->app_id);
+    ui_start_streaming(app, &entry->uuid, entry->app_id, entry->app_name);
+    return true;
+}
+#endif
+
+// Complete a pending stream switch now that the previous session is gone.
+static void app_process_pending_switch(app_t *app) {
+    if (!app->has_pending_switch || app->session != NULL) {
+        return;
+    }
+    app->has_pending_switch = false;
+    uuidstr_t uuid = app->pending_switch.uuid;
+    int app_id = app->pending_switch.app_id;
+    char *app_name = app->pending_switch.app_name;
+    app->pending_switch.app_name = NULL;
+    ui_start_streaming(app, &uuid, app_id, app_name);
+    free(app_name);
 }
 
 static int app_event_filter(void *userdata, SDL_Event *event) {
@@ -245,6 +330,15 @@ static int app_event_filter(void *userdata, SDL_Event *event) {
         case SDL_CONTROLLERTOUCHPADUP:
         case SDL_CONTROLLERSENSORUPDATE:
         case SDL_TEXTINPUT: {
+#if TARGET_WEBOS
+            if (event->type == SDL_KEYDOWN && !event->key.repeat &&
+                (event->key.keysym.scancode == SDL_SCANCODE_WEBOS_CH_UP ||
+                 event->key.keysym.scancode == SDL_SCANCODE_WEBOS_CH_DOWN)) {
+                if (app_handle_channel_key(app, event->key.keysym.scancode)) {
+                    return 0;
+                }
+            }
+#endif
             if (event->type == SDL_MOUSEMOTION) {
                 bool updated = app_text_input_state_update(&app->ui.input);
                 if (updated && !app->ui.input.text_input_active && app->session != NULL) {

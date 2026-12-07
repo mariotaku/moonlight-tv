@@ -80,6 +80,12 @@ void session_destroy(session_t *session);
 
 void session_interrupt(session_t *session, bool quitapp, streaming_interrupt_reason_t reason);
 
+// Accessors for the stream identity of a session (used to track ongoing streams).
+void session_get_uuid(const session_t *session, uuidstr_t *out);
+int session_get_app_id(const session_t *session);
+const char *session_get_app_name(const session_t *session);
+bool session_get_quitapp(const session_t *session);
+
 bool session_start_input(session_t *session);
 
 void session_stop_input(session_t *session);
