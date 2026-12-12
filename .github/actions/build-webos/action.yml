@@ -32,7 +32,7 @@ runs:
       run: |
         set -o pipefail
         if ! ./scripts/webos/easy_build.sh -DCMAKE_BUILD_TYPE=${{ inputs.build-type }} 2>&1 | tee /tmp/easy_build.log; then
-          tail -n 30 /tmp/easy_build.log | while IFS= read -r line; do
+          grep -E -C 1 "error:|fatal|undefined|CMake Error" /tmp/easy_build.log | head -n 8 | while IFS= read -r line; do
             echo "::error::${line}"
           done
           exit 1
