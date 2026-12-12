@@ -29,6 +29,13 @@ runs:
 
     - name: Run easy_build
       shell: bash
-      run: ./scripts/webos/easy_build.sh -DCMAKE_BUILD_TYPE=${{ inputs.build-type }}
+      run: |
+        set -o pipefail
+        if ! ./scripts/webos/easy_build.sh -DCMAKE_BUILD_TYPE=${{ inputs.build-type }} 2>&1 | tee /tmp/easy_build.log; then
+          tail -n 30 /tmp/easy_build.log | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+          exit 1
+        fi
       env:
         TOOLCHAIN_FILE: /tmp/arm-webos-linux-gnueabi_sdk-buildroot/share/buildroot/toolchainfile.cmake
