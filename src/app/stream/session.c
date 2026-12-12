@@ -257,6 +257,8 @@ void session_config_init(app_t *app, session_config_t *config, const SERVER_DATA
     config->touchpad_speed = app_config->touchpad_speed;
     config->touchpad_multitouch = app_config->touchpad_multitouch;
     config->touchpad_natural_scroll = app_config->touchpad_natural_scroll;
+    config->controller_emulation = app_config->controller_emulation;
+    config->xbox_emulation_shortcut = app_config->xbox_emulation_shortcut;
     config->hardware_mouse = app_config->hardware_mouse;
     config->local_audio = app_config->localaudio;
     config->view_only = app_config->viewonly;

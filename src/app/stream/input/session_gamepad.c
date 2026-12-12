@@ -14,6 +14,16 @@
 
 #define QUIT_BUTTONS (PLAY_FLAG | BACK_FLAG | LB_FLAG | RB_FLAG)
 #define GAMEPAD_COMBO_VMOUSE (LB_FLAG | RS_CLK_FLAG)
+#define GAMEPAD_COMBO_XBOX_EMULATION (BACK_FLAG | LS_CLK_FLAG | RS_CLK_FLAG)
+
+// Apollo Extended controller-generation request encoded in the controller
+// capability field. Older hosts safely ignore these upper bits.
+#define APOLLO_EXTENDED_EMULATION_MAGIC 0xEC00u
+#define APOLLO_EXTENDED_EMULATION_XBOX  1u
+#define APOLLO_EXTENDED_EMULATION_DS4   2u
+#define APOLLO_EXTENDED_EMULATION_DS5   3u
+// Bits 8-9 overlap LI_CCAP_DUAL_TOUCHPAD (0x100).
+#define APOLLO_EXTENDED_EMULATION_MODE_MASK 0x0300u
 
 #define TOUCHPAD_SECONDARY_CORNER 0.75f
 #define TOUCHPAD_TAP_THRESHOLD_MS 300u
@@ -244,6 +254,10 @@ void stream_input_handle_cbutton(stream_input_t *input, const SDL_ControllerButt
     } else if (gamepad_combo_check(gamepad->buttons, GAMEPAD_COMBO_VMOUSE)) {
         vmouse_combo_pressed = true;
         return;
+    } else if (input->xbox_emulation_shortcut &&
+               gamepad_combo_check(gamepad->buttons, GAMEPAD_COMBO_XBOX_EMULATION)) {
+        gamepad->xbox_combo_pressed = true;
+        return;
     }
     if (gamepad->buttons == 0) {
         if (quit_combo_pressed) {
@@ -255,6 +269,19 @@ void stream_input_handle_cbutton(stream_input_t *input, const SDL_ControllerButt
             vmouse_combo_pressed = false;
             release_buttons(input, gamepad);
             session_toggle_vmouse(input->session);
+            return;
+        } else if (gamepad->xbox_combo_pressed) {
+            gamepad->xbox_combo_pressed = false;
+            release_buttons(input, gamepad);
+            gamepad->xbox_emulation_toggled = !gamepad->xbox_emulation_toggled;
+            commons_log_info("Input", "Xbox 360 emulation toggle for controller %d: %s",
+                             gamepad->gs_id, gamepad->xbox_emulation_toggled ? "on" : "off");
+            if (!input->view_only) {
+                LiSendMultiControllerEvent(gamepad->gs_id,
+                                           (short) (input->input->activeGamepadMask & ~(1 << gamepad->gs_id)),
+                                           0, 0, 0, 0, 0, 0, 0);
+                stream_input_send_gamepad_arrive(input, gamepad);
+            }
             return;
         }
     }
@@ -609,8 +636,80 @@ void stream_input_update_touchpad_tap_hold(stream_input_t *input) {
     }
 }
 
-void stream_input_handle_cdevice(stream_input_t *input, const SDL_ControllerDeviceEvent *event) {
+static uint16_t apollo_extended_emulation_caps(int emulation_mode, SDL_GameController *controller, uint8_t type) {
+    unsigned int mode = 0;
+    if (emulation_mode == CONTROLLER_EMULATION_XBOX) {
+        mode = APOLLO_EXTENDED_EMULATION_XBOX;
+    } else if (emulation_mode == CONTROLLER_EMULATION_DS4) {
+        mode = APOLLO_EXTENDED_EMULATION_DS4;
+    } else if (emulation_mode == CONTROLLER_EMULATION_DS5) {
+        mode = APOLLO_EXTENDED_EMULATION_DS5;
+    } else if (app_input_gamepad_is_dualsense(controller)) {
+        mode = APOLLO_EXTENDED_EMULATION_DS5;
+    } else if (type == LI_CTYPE_PS) {
+        mode = APOLLO_EXTENDED_EMULATION_DS4;
+    } else if (type == LI_CTYPE_XBOX) {
+        mode = APOLLO_EXTENDED_EMULATION_XBOX;
+    }
+    return mode == 0 ? 0 : (uint16_t) (APOLLO_EXTENDED_EMULATION_MAGIC | (mode << 8));
+}
+
+static void send_gamepad_battery_state(const app_gamepad_state_t *gamepad, SDL_JoystickPowerLevel level) {
+    uint8_t battery_state;
+    uint8_t battery_percentage;
+    switch (level) {
+        case SDL_JOYSTICK_POWER_UNKNOWN:
+            battery_state = LI_BATTERY_STATE_UNKNOWN;
+            battery_percentage = LI_BATTERY_PERCENTAGE_UNKNOWN;
+            break;
+        case SDL_JOYSTICK_POWER_WIRED:
+            battery_state = LI_BATTERY_STATE_CHARGING;
+            battery_percentage = LI_BATTERY_PERCENTAGE_UNKNOWN;
+            break;
+        case SDL_JOYSTICK_POWER_EMPTY:
+            battery_state = LI_BATTERY_STATE_DISCHARGING;
+            battery_percentage = 5;
+            break;
+        case SDL_JOYSTICK_POWER_LOW:
+            battery_state = LI_BATTERY_STATE_DISCHARGING;
+            battery_percentage = 20;
+            break;
+        case SDL_JOYSTICK_POWER_MEDIUM:
+            battery_state = LI_BATTERY_STATE_DISCHARGING;
+            battery_percentage = 50;
+            break;
+        case SDL_JOYSTICK_POWER_FULL:
+            battery_state = LI_BATTERY_STATE_DISCHARGING;
+            battery_percentage = 90;
+            break;
+        default:
+            return;
+    }
+    LiSendControllerBatteryEvent((uint8_t) gamepad->gs_id, battery_state, battery_percentage);
+}
+
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+void stream_input_handle_jbattery(stream_input_t *input, const SDL_JoyBatteryEvent *event) {
+    if (input->view_only) {
+        return;
+    }
     app_gamepad_state_t *gamepad = app_input_gamepad_state_by_instance_id(input->input, event->which);
+    if (gamepad == NULL) {
+        return;
+    }
+    send_gamepad_battery_state(gamepad, event->level);
+}
+#endif
+
+void stream_input_handle_cdevice(stream_input_t *input, const SDL_ControllerDeviceEvent *event) {
+#if SDL_VERSION_ATLEAST(2, 0, 6)
+    SDL_JoystickID instance_id = event->type == SDL_CONTROLLERDEVICEADDED
+                                         ? SDL_JoystickGetDeviceInstanceID(event->which)
+                                         : event->which;
+#else
+    SDL_JoystickID instance_id = event->which;
+#endif
+    app_gamepad_state_t *gamepad = app_input_gamepad_state_by_instance_id(input->input, instance_id);
     if (gamepad == NULL) {
         return;
     }
@@ -623,32 +722,42 @@ void stream_input_handle_cdevice(stream_input_t *input, const SDL_ControllerDevi
 void stream_input_send_gamepad_arrive(const stream_input_t *input, app_gamepad_state_t *gamepad) {
     uint8_t type = LI_CTYPE_XBOX;
     uint16_t capabilities = LI_CCAP_ANALOG_TRIGGERS;
-    commons_log_info("Input", "Controller %d arrived. Name: %s", gamepad->gs_id,
-                     SDL_GameControllerName(gamepad->controller));
-    switch (SDL_GameControllerGetType(gamepad->controller)) {
+    bool is_dualsense = app_input_gamepad_is_dualsense(gamepad->controller);
+    commons_log_info("Input", "Controller %d arrived. Name: %s (DualSense: %s)", gamepad->gs_id,
+                     SDL_GameControllerName(gamepad->controller), is_dualsense ? "yes" : "no");
+    if (is_dualsense) {
+        type = LI_CTYPE_PS;
+    } else {
+        switch (SDL_GameControllerGetType(gamepad->controller)) {
 #if SDL_VERSION_ATLEAST(2, 24, 0)
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+            case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+            case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+            case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
 #endif
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: {
-            type = LI_CTYPE_NINTENDO;
-            capabilities &= ~LI_CCAP_ANALOG_TRIGGERS;
-            break;
-        }
-        case SDL_CONTROLLER_TYPE_PS3: {
-            type = LI_CTYPE_PS;
-            break;
-        }
-        case SDL_CONTROLLER_TYPE_PS4:
-        case SDL_CONTROLLER_TYPE_PS5: {
-            type = LI_CTYPE_PS;
-            break;
-        }
-        default: {
-            break;
+            case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: {
+                type = LI_CTYPE_NINTENDO;
+                capabilities &= ~LI_CCAP_ANALOG_TRIGGERS;
+                break;
+            }
+            case SDL_CONTROLLER_TYPE_PS3:
+            case SDL_CONTROLLER_TYPE_PS4:
+            case SDL_CONTROLLER_TYPE_PS5: {
+                type = LI_CTYPE_PS;
+                break;
+            }
+            default: {
+                break;
+            }
         }
     }
+
+    int emulation_mode = gamepad->xbox_emulation_toggled ? CONTROLLER_EMULATION_XBOX : input->controller_emulation;
+    if (emulation_mode == CONTROLLER_EMULATION_XBOX) {
+        type = LI_CTYPE_XBOX;
+    } else if (emulation_mode == CONTROLLER_EMULATION_DS4 || emulation_mode == CONTROLLER_EMULATION_DS5) {
+        type = LI_CTYPE_PS;
+    }
+
     // Reported from the hardware rather than the active mode: the pad exists either
     // way, we simply keep its events to ourselves while it is acting as a mouse.
     if (controller_has_touchpad(gamepad)) {
@@ -684,8 +793,29 @@ void stream_input_send_gamepad_arrive(const stream_input_t *input, app_gamepad_s
         commons_log_info("Input", "  controller capability: RGB LED");
     }
 #endif
+    SDL_Joystick *joystick = SDL_GameControllerGetJoystick(gamepad->controller);
+    SDL_JoystickPowerLevel power_level = joystick != NULL ? SDL_JoystickCurrentPowerLevel(joystick)
+                                                          : SDL_JOYSTICK_POWER_UNKNOWN;
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    capabilities |= LI_CCAP_BATTERY_STATE;
+#else
+    if (power_level != SDL_JOYSTICK_POWER_UNKNOWN) {
+        capabilities |= LI_CCAP_BATTERY_STATE;
+    }
+#endif
+
+    uint16_t emulation_caps = apollo_extended_emulation_caps(emulation_mode, gamepad->controller, type);
+    if (emulation_caps != 0) {
+        capabilities = (uint16_t) ((capabilities & ~APOLLO_EXTENDED_EMULATION_MODE_MASK) | emulation_caps);
+    }
+
+    commons_log_info("Input", "Sending controller %d arrival: type=%u, caps=0x%04x, emulation=%d",
+                     gamepad->gs_id, type, capabilities, emulation_mode);
     LiSendControllerArrivalEvent(gamepad->gs_id, input->input->activeGamepadMask, type,
                                  0xFFFFFFFF, capabilities);
+    if (power_level != SDL_JOYSTICK_POWER_UNKNOWN) {
+        send_gamepad_battery_state(gamepad, power_level);
+    }
 }
 
 static int touchpad_primary_finger(const session_input_touchpad_t *state) {
@@ -777,9 +907,8 @@ static bool controller_has_touchpad(const app_gamepad_state_t *gamepad) {
         return false;
     }
 
-    SDL_GameControllerType controller_type = SDL_GameControllerGetType(gamepad->controller);
-    if (controller_type == SDL_CONTROLLER_TYPE_PS4 ||
-        controller_type == SDL_CONTROLLER_TYPE_PS5) {
+    if (app_input_gamepad_is_dualsense(gamepad->controller) ||
+        SDL_GameControllerGetType(gamepad->controller) == SDL_CONTROLLER_TYPE_PS4) {
         return true;
     }
 
@@ -811,6 +940,9 @@ static bool touchpad_multitouch_enabled(const stream_input_t *input, const app_g
  * drivers that report a touchpad at all. */
 static float touchpad_aspect(const app_gamepad_state_t *gamepad) {
     if (gamepad->controller != NULL) {
+        if (app_input_gamepad_is_dualsense(gamepad->controller)) {
+            return 1070.0f / 1920.0f;
+        }
         switch (SDL_GameControllerGetType(gamepad->controller)) {
             case SDL_CONTROLLER_TYPE_PS4:
                 return 920.0f / 1920.0f;

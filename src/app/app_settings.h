@@ -32,6 +32,15 @@ enum {
     TOUCHPAD_MODE_NATIVE = 1,
 };
 
+// Controller generation requested from Apollo Extended hosts (e.g. Vibepollo
+// DualSense). Other hosts ignore the request.
+enum {
+    CONTROLLER_EMULATION_AUTO = 0,
+    CONTROLLER_EMULATION_XBOX = 1,
+    CONTROLLER_EMULATION_DS4 = 2,
+    CONTROLLER_EMULATION_DS5 = 3,
+};
+
 #define TOUCHPAD_SPEED_MIN 25
 #define TOUCHPAD_SPEED_MAX 200
 #define TOUCHPAD_SPEED_DEFAULT 100
@@ -58,6 +67,8 @@ typedef struct app_settings_t {
     int touchpad_speed;
     bool touchpad_multitouch;
     bool touchpad_natural_scroll;
+    int controller_emulation;
+    bool xbox_emulation_shortcut;
     bool swap_abxy;
     bool syskey_capture;
     bool hdr;

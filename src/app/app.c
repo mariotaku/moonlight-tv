@@ -244,6 +244,9 @@ static int app_event_filter(void *userdata, SDL_Event *event) {
         case SDL_CONTROLLERTOUCHPADMOTION:
         case SDL_CONTROLLERTOUCHPADUP:
         case SDL_CONTROLLERSENSORUPDATE:
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+        case SDL_JOYBATTERYUPDATED:
+#endif
         case SDL_TEXTINPUT: {
             if (event->type == SDL_MOUSEMOTION) {
                 bool updated = app_text_input_state_update(&app->ui.input);

@@ -32,6 +32,8 @@ typedef struct app_gamepad_state_t {
     short leftStickX, leftStickY;
     short rightStickX, rightStickY;
     int buttons;
+    bool xbox_emulation_toggled;
+    bool xbox_combo_pressed;
 #if !SDL_VERSION_ATLEAST(2, 0, 9)
     SDL_Haptic *haptic;
     int haptic_effect_id;
