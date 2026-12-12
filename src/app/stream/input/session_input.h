@@ -20,6 +20,10 @@ typedef struct session_t session_t;
 
 typedef struct session_input_touchpad_t session_input_touchpad_t;
 
+#if TARGET_WEBOS
+typedef struct keyboard_evdev_t keyboard_evdev_t;
+#endif
+
 typedef struct session_input_vmouse_t {
     struct {
         bool active;
@@ -45,6 +49,9 @@ typedef struct stream_input_t {
     session_input_touchpad_t *touchpads;
 #if FEATURE_INPUT_EVMOUSE
     session_evmouse_t evmouse;
+#endif
+#if TARGET_WEBOS
+    keyboard_evdev_t *keyboard_evdev;
 #endif
 } stream_input_t;
 

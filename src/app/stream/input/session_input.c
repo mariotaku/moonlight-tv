@@ -21,6 +21,11 @@
 #include "stream/session_priv.h"
 #include "session_evmouse.h"
 
+#if TARGET_WEBOS
+#include "app.h"
+#include "platform/webos/keyboard_evdev.h"
+#endif
+
 /* Pointer travel, in host pixels, for a finger swept across the full width of the
  * touchpad at 100% sensitivity. Vertical travel is derived from each pad's own
  * aspect ratio at motion time, so a given physical movement feels the same on
@@ -49,10 +54,22 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
         session_evmouse_init(&input->evmouse, session);
     }
 #endif
+#if TARGET_WEBOS
+    // The compositor keeps some keys (e.g. the super key) whatever access policy we ask for,
+    // so take physical keyboards away from it for the duration of the stream.
+    input->keyboard_evdev = NULL;
+    if (!config->view_only && app_configuration->syskey_capture) {
+        input->keyboard_evdev = keyboard_evdev_start();
+    }
+#endif
 }
 
 void session_input_deinit(stream_input_t *input) {
     stream_input_touchpad_mouse_deinit(input);
+#if TARGET_WEBOS
+    keyboard_evdev_stop(input->keyboard_evdev);
+    input->keyboard_evdev = NULL;
+#endif
 #if FEATURE_INPUT_EVMOUSE
     const session_config_t *config = &input->session->config;
     if (!config->view_only && config->hardware_mouse) {
