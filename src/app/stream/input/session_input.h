@@ -4,6 +4,7 @@
 #include <Limelight.h>
 #include <SDL_events.h>
 #include <SDL_timer.h>
+#include <SDL_version.h>
 
 #include "config.h"
 #include "input/input_gamepad.h"
@@ -38,6 +39,8 @@ typedef struct stream_input_t {
     uint8_t stick_deadzone;
     uint8_t touchpad_mode;
     bool touchpad_multitouch;
+    uint8_t controller_emulation;
+    bool xbox_emulation_shortcut;
     short touchpad_count;
     float touchpad_mouse_gain;
     float touchpad_scroll_scale;
@@ -84,6 +87,10 @@ void stream_input_handle_csensor(stream_input_t *input, const SDL_ControllerSens
 void stream_input_handle_ctouchpad(stream_input_t *input, const SDL_ControllerTouchpadEvent *event);
 
 void stream_input_handle_cdevice(stream_input_t *input, const SDL_ControllerDeviceEvent *event);
+
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+void stream_input_handle_jbattery(stream_input_t *input, const SDL_JoyBatteryEvent *event);
+#endif
 
 void stream_input_update_touchpad_tap_hold(stream_input_t *input);
 

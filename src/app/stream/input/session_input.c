@@ -37,6 +37,8 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
     input->no_sdl_mouse = config->hardware_mouse;
     input->touchpad_mode = (uint8_t) config->touchpad_mode;
     input->touchpad_multitouch = config->touchpad_multitouch;
+    input->controller_emulation = (uint8_t) config->controller_emulation;
+    input->xbox_emulation_shortcut = config->xbox_emulation_shortcut;
     input->touchpad_mouse_gain = TOUCHPAD_MOUSE_BASE_SPEED *
                                             (float) config->touchpad_speed;
     input->touchpad_scroll_scale = config->touchpad_natural_scroll
@@ -80,6 +82,8 @@ void session_input_started(stream_input_t *input) {
         if (gamepad == NULL) {
             continue;
         }
+        gamepad->xbox_emulation_toggled = false;
+        gamepad->xbox_combo_pressed = false;
         stream_input_send_gamepad_arrive(input, gamepad);
     }
 }

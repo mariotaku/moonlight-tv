@@ -1,6 +1,8 @@
 #include "input_gamepad.h"
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
 #include <SDL_version.h>
 #include <Limelight.h>
 #include <assert.h>
@@ -163,13 +165,70 @@ short app_input_gamepads_mask(app_input_t *input) {
     return input->activeGamepadMask;
 }
 
+// SDL's DualSense effect payload (USB/Bluetooth framing and CRC belong to SDL).
+typedef struct dualsense_output_report_t {
+    uint8_t valid_flag0;
+    uint8_t valid_flag1;
+    uint8_t motor_right;
+    uint8_t motor_left;
+    uint8_t reserved[4];
+    uint8_t mute_button_led;
+    uint8_t power_save_control;
+    uint8_t right_trigger_effect_type;
+    uint8_t right_trigger_effect[DS_EFFECT_PAYLOAD_SIZE];
+    uint8_t left_trigger_effect_type;
+    uint8_t left_trigger_effect[DS_EFFECT_PAYLOAD_SIZE];
+    uint8_t reserved2[6];
+    uint8_t valid_flag2;
+    uint8_t reserved3[2];
+    uint8_t lightbar_setup;
+    uint8_t led_brightness;
+    uint8_t player_leds;
+    uint8_t lightbar_red;
+    uint8_t lightbar_green;
+    uint8_t lightbar_blue;
+} dualsense_output_report_t;
+
+_Static_assert(sizeof(dualsense_output_report_t) == 47, "SDL DualSense effect size");
+_Static_assert(offsetof(dualsense_output_report_t, right_trigger_effect_type) == 10, "Right trigger offset");
+_Static_assert(offsetof(dualsense_output_report_t, left_trigger_effect_type) == 21, "Left trigger offset");
+
+static app_gamepad_state_t *gamepad_state_by_gs_id(app_input_t *input, unsigned short gs_id) {
+    for (short i = 0, j = app_input_get_max_gamepads(input); i < j; i++) {
+        app_gamepad_state_t *state = &input->gamepads[i];
+        if (state->instance_id != -1 && state->controller != NULL && state->gs_id == (short) gs_id) {
+            return state;
+        }
+    }
+    return NULL;
+}
+
+bool app_input_gamepad_is_dualsense(SDL_GameController *controller) {
+    if (controller == NULL) {
+        return false;
+    }
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    if (SDL_GameControllerGetType(controller) == SDL_CONTROLLER_TYPE_PS5) {
+        return true;
+    }
+#endif
+#if SDL_VERSION_ATLEAST(2, 0, 6)
+    if (SDL_GameControllerGetVendor(controller) == 0x054c) {
+        uint16_t product = SDL_GameControllerGetProduct(controller);
+        if (product == 0x0ce6 || product == 0x0df2) {
+            return true;
+        }
+    }
+#endif
+    return false;
+}
+
 void app_input_gamepad_rumble(app_input_t *input, unsigned short controller_id,
                               unsigned short low_freq_motor, unsigned short high_freq_motor) {
-    if (controller_id >= app_input_get_max_gamepads(input)) {
+    app_gamepad_state_t *state = gamepad_state_by_gs_id(input, controller_id);
+    if (state == NULL) {
         return;
     }
-
-    app_gamepad_state_t *state = &input->gamepads[controller_id];
 
 #if SDL_VERSION_ATLEAST(2, 0, 9)
     SDL_GameControllerRumble(state->controller, low_freq_motor, high_freq_motor, SDL_HAPTIC_INFINITY);
@@ -207,15 +266,26 @@ void app_input_gamepad_rumble(app_input_t *input, unsigned short controller_id,
 void app_input_gamepad_rumble_triggers(app_input_t *input, unsigned short controllerNumber, unsigned short leftTrigger,
                                        unsigned short rightTrigger) {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-    SDL_GameControllerRumbleTriggers(input->gamepads[controllerNumber].controller, leftTrigger, rightTrigger,
-                                     SDL_HAPTIC_INFINITY);
+    app_gamepad_state_t *state = gamepad_state_by_gs_id(input, controllerNumber);
+    if (state == NULL) {
+        return;
+    }
+    SDL_GameControllerRumbleTriggers(state->controller, leftTrigger, rightTrigger, SDL_HAPTIC_INFINITY);
+#else
+    (void) input;
+    (void) controllerNumber;
+    (void) leftTrigger;
+    (void) rightTrigger;
 #endif
 }
 
 void app_input_gamepad_set_motion_event_state(app_input_t *input, unsigned short controllerNumber, uint8_t motionType,
                                               uint16_t reportRateHz) {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-    app_gamepad_state_t *gamepad = &input->gamepads[controllerNumber];
+    app_gamepad_state_t *gamepad = gamepad_state_by_gs_id(input, controllerNumber);
+    if (gamepad == NULL) {
+        return;
+    }
     SDL_SensorType sensor_type = SDL_SENSOR_INVALID;
     switch (motionType) {
         case LI_MOTION_TYPE_ACCEL:
@@ -235,6 +305,11 @@ void app_input_gamepad_set_motion_event_state(app_input_t *input, unsigned short
     SDL_GameControllerSetSensorEnabled(gamepad->controller, sensor_type, reportRateHz > 0 ? SDL_TRUE : SDL_FALSE);
     commons_log_info("Input", "Setting motion event state for controller %d, motionType: %d, reportRateHz: %d",
                      controllerNumber, motionType, reportRateHz);
+#else
+    (void) input;
+    (void) controllerNumber;
+    (void) motionType;
+    (void) reportRateHz;
 #endif
 }
 
@@ -242,7 +317,55 @@ void app_input_gamepad_set_motion_event_state(app_input_t *input, unsigned short
 void app_input_gamepad_set_controller_led(app_input_t *input, unsigned short controllerNumber, uint8_t r, uint8_t g,
                                           uint8_t b) {
 #if SDL_VERSION_ATLEAST(2, 0, 14)
-    SDL_GameControllerSetLED(input->gamepads[controllerNumber].controller, r, g, b);
+    app_gamepad_state_t *state = gamepad_state_by_gs_id(input, controllerNumber);
+    if (state == NULL) {
+        return;
+    }
+    SDL_GameControllerSetLED(state->controller, r, g, b);
+#else
+    (void) input;
+    (void) controllerNumber;
+    (void) r;
+    (void) g;
+    (void) b;
+#endif
+}
+
+void app_input_gamepad_set_adaptive_triggers(app_input_t *input, unsigned short controllerNumber, uint8_t eventFlags,
+                                             uint8_t typeLeft, uint8_t typeRight, const uint8_t *left,
+                                             const uint8_t *right) {
+#if SDL_VERSION_ATLEAST(2, 0, 16)
+    if (left == NULL || right == NULL) {
+        return;
+    }
+    app_gamepad_state_t *state = gamepad_state_by_gs_id(input, controllerNumber);
+    if (state == NULL || !app_input_gamepad_is_dualsense(state->controller)) {
+        return;
+    }
+    dualsense_output_report_t report;
+    SDL_memset(&report, 0, sizeof(report));
+    report.valid_flag0 = eventFlags & (DS_EFFECT_RIGHT_TRIGGER | DS_EFFECT_LEFT_TRIGGER);
+    report.right_trigger_effect_type = typeRight;
+    SDL_memcpy(report.right_trigger_effect, right, sizeof(report.right_trigger_effect));
+    report.left_trigger_effect_type = typeLeft;
+    SDL_memcpy(report.left_trigger_effect, left, sizeof(report.left_trigger_effect));
+    // Apollo Extended carries the five-bit player LED mask in left[0] when
+    // event flag 0x80 is set.
+    if ((eventFlags & 0x80u) != 0) {
+        report.valid_flag2 = 0x01;
+        report.player_leds = left[0] & 0x1fu;
+    }
+    int rc = SDL_GameControllerSendEffect(state->controller, &report, sizeof(report));
+    commons_log_debug("Input", "DualSense adaptive triggers controller %u flags 0x%x types %u/%u rc %d",
+                      controllerNumber, eventFlags, typeLeft, typeRight, rc);
+#else
+    (void) input;
+    (void) controllerNumber;
+    (void) eventFlags;
+    (void) typeLeft;
+    (void) typeRight;
+    (void) left;
+    (void) right;
 #endif
 }
 

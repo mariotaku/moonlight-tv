@@ -12,6 +12,7 @@ typedef struct input_pane_t {
     lv_obj_t *absmouse_hint;
     lv_obj_t *deadzone_label;
 
+    pref_dropdown_int_entry_t controller_emulation_entries[4];
     pref_dropdown_int_entry_t touchpad_mode_entries[2];
     lv_obj_t *touchpad_speed_label;
 } input_pane_t;
@@ -50,6 +51,14 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
     lv_obj_set_layout(view, LV_LAYOUT_FLEX);
     lv_obj_set_flex_flow(view, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(view, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    pane->controller_emulation_entries[0] = (pref_dropdown_int_entry_t) {
+            locstr("Automatic"), CONTROLLER_EMULATION_AUTO, true};
+    pane->controller_emulation_entries[1] = (pref_dropdown_int_entry_t) {
+            locstr("Xbox 360"), CONTROLLER_EMULATION_XBOX, false};
+    pane->controller_emulation_entries[2] = (pref_dropdown_int_entry_t) {
+            locstr("DualShock 4 (PS4)"), CONTROLLER_EMULATION_DS4, false};
+    pane->controller_emulation_entries[3] = (pref_dropdown_int_entry_t) {
+            locstr("DualSense (PS5)"), CONTROLLER_EMULATION_DS5, false};
     pane->touchpad_mode_entries[0] = (pref_dropdown_int_entry_t) {
             locstr("Send as touchpad"), TOUCHPAD_MODE_NATIVE, true};
     pane->touchpad_mode_entries[1] = (pref_dropdown_int_entry_t) {
@@ -78,6 +87,21 @@ static lv_obj_t *create_obj(lv_fragment_t *self, lv_obj_t *container) {
                                                        "For some games, mouse will not work properly."), false);
 
     pref_header(view, locstr("Gamepad"));
+
+    pref_title_label(view, locstr("Controller type"));
+    lv_obj_t *emulation_dropdown = pref_dropdown_int(view, pane->controller_emulation_entries,
+                                                     sizeof(pane->controller_emulation_entries) /
+                                                             sizeof(*pane->controller_emulation_entries),
+                                                     &app_configuration->controller_emulation, NULL);
+    lv_obj_set_width(emulation_dropdown, LV_PCT(100));
+    pref_desc_label(view, locstr("Choose the controller type emulated by the host. "
+                                 "DualSense (PS5) emulation requires an Apollo Extended host (e.g. Vibepollo DualSense)."),
+                    false);
+
+    pref_checkbox(view, locstr("Toggle Xbox 360 shortcut"),
+                  &app_configuration->xbox_emulation_shortcut, false);
+    pref_desc_label(view, locstr("Press Back/Create + L3 + R3 during streaming to switch between "
+                                 "Xbox 360 emulation and the selected controller type."), false);
 
     pane->deadzone_label = pref_title_label(view, locstr("Analog stick deadzone"));
     lv_obj_t *deadzone_slider = pref_slider(view, &app_configuration->stick_deadzone, 0, 20, 1);
