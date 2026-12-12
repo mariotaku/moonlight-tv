@@ -17,6 +17,7 @@
  */
 
 #include "session_input.h"
+#include "input/app_input.h"
 #include "stream/session.h"
 #include "stream/session_priv.h"
 #include "session_evmouse.h"
