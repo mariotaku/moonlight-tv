@@ -68,8 +68,11 @@ int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *a
     SDL_SetHint(SDL_HINT_WEBOS_CURSOR_FREQUENCY, "60");
     SDL_SetHint(SDL_HINT_WEBOS_CURSOR_CALIBRATION_DISABLE, "true");
     SDL_SetHint(SDL_HINT_WEBOS_HIDAPI_IGNORE_BLUETOOTH_DEVICES, "0x057e/0x0000");
-    // On webOS 26 the gamepad View button opens the LG Gaming Portal; it is never wanted here.
-    SDL_SetHint(SDL_HINT_WEBOS_ACCESS_POLICY_KEYACTION_LAUNCH_APP, "false");
+    // webOS 25 and later open the LG Gaming Portal from the gamepad View button; it is never wanted here.
+    // The policy also blocks Quick Settings and Input, so keep it off where the Portal does not exist.
+    if (app->os_info.version.major >= 10) {
+        SDL_SetHint(SDL_HINT_WEBOS_ACCESS_POLICY_KEYACTION_LAUNCH_APP, "false");
+    }
     if (app->settings.syskey_capture) {
         SDL_SetHint(SDL_HINT_WEBOS_ACCESS_POLICY_KEYS_HOME, "true");
         // webOS 8 and later gate the keyboard super key behind its own policy, see
