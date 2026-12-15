@@ -258,6 +258,8 @@ void vdec_stat_submit(const struct VIDEO_STATS *src, unsigned long now) {
     dst->decodedFps = (float) dst->submittedFrames / ((float) delta / 1000);
     LiGetEstimatedRttInfo(&dst->rtt, &dst->rttVariance);
     if (!streaming_stats_shown()) {
+        // Nothing is sampled while hidden, so don't show a stale or zero value when it comes back
+        vdec_stream_info.has_decoder_latency = false;
         return;
     }
     int latencyUs = 0;
@@ -265,7 +267,9 @@ void vdec_stat_submit(const struct VIDEO_STATS *src, unsigned long now) {
         dst->avgDecoderLatency = (float) latencyUs / 1000.0f;
         vdec_stream_info.has_decoder_latency = true;
     } else {
+        // No sample yet (e.g. just re-enabled): show "not available" instead of 0 ms
         dst->avgDecoderLatency = 0;
+        vdec_stream_info.has_decoder_latency = false;
     }
     app_bus_post(session->app, (bus_actionfunc) streaming_refresh_stats, NULL);
 }

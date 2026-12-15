@@ -291,6 +291,7 @@ bool show_overlay(streaming_controller_t *controller) {
         return false;
     }
     overlay_showing = true;
+    session_set_video_stats_enabled(controller->global->session, streaming_stats_shown());
     lv_obj_clear_flag(controller->base.obj, LV_OBJ_FLAG_HIDDEN);
 
     lv_area_t coords = controller->video->coords;
@@ -312,6 +313,7 @@ static void hide_overlay(lv_event_t *event) {
         return;
     }
     overlay_showing = false;
+    session_set_video_stats_enabled(controller->global->session, streaming_stats_shown());
     app_set_mouse_grab(&global->input, true);
     session_set_mouse_grab(controller->global->session, true);
     streaming_enter_fullscreen(controller->global->session);
@@ -360,6 +362,8 @@ static void pin_toggle(lv_event_t *e) {
     bool checked = lv_obj_has_state(lv_event_get_current_target(e), LV_STATE_CHECKED);
     bool pinned = toggle_view->parent != fragment->obj;
     overlay_pinned = checked;
+    streaming_controller_t *controller = (streaming_controller_t *) fragment;
+    session_set_video_stats_enabled(controller->global->session, streaming_stats_shown());
     if (checked == pinned) {
         return;
     }

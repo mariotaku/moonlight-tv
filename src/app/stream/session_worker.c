@@ -56,7 +56,10 @@ int session_worker(session_t *session) {
     commons_log_info("Session", "Audio %d channels",
                      CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(session->config.stream.audioConfiguration));
 
+    SDL_LockMutex(session->mutex);
     session->player = SS4S_PlayerOpen();
+    SS4S_PlayerSetVideoStatsEnabled(session->player, session->video_stats_enabled);
+    SDL_UnlockMutex(session->mutex);
     SS4S_PlayerSetWaitAudioVideoReady(session->player, true);
     SS4S_PlayerSetViewportSize(session->player, app->ui.width, app->ui.height);
     SS4S_PlayerSetUserdata(session->player, app);
@@ -118,8 +121,13 @@ int session_worker(session_t *session) {
     session_set_state(session, STREAMING_NONE);
     thread_cleanup:
     session_connection_callbacks_reset(session);
-    if (session->player != NULL) {
-        SS4S_PlayerClose(session->player);
+    // Detach under the lock so session_set_video_stats_enabled never touches a closing player
+    SDL_LockMutex(session->mutex);
+    SS4S_Player *player = session->player;
+    session->player = NULL;
+    SDL_UnlockMutex(session->mutex);
+    if (player != NULL) {
+        SS4S_PlayerClose(player);
     }
     gs_destroy(client);
     bus_pushevent(USER_STREAM_FINISHED, NULL, NULL);

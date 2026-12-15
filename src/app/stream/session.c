@@ -15,6 +15,7 @@
 #include "ss4s.h"
 #include "input/input_gamepad.h"
 #include "app_session.h"
+#include "ui/streaming/streaming.controller.h"
 #include "session_worker.h"
 #include "stream/input/session_virt_mouse.h"
 
@@ -60,6 +61,7 @@ session_t *session_create(app_t *app, const CONFIGURATION *config, const SERVER_
     }
     session->app_id = gs_app->id;
     session->app_name = strdup(gs_app->name);
+    session->video_stats_enabled = streaming_stats_shown();
     session->mutex = SDL_CreateMutex();
     session->cond = SDL_CreateCond();
 #if FEATURE_EMBEDDED_SHELL
@@ -163,6 +165,18 @@ void session_screen_keyboard_closed(session_t *session) {
 
 void session_set_mouse_grab(session_t *session, bool grab) {
     session_input_set_mouse_grab(&session->input, grab);
+}
+
+void session_set_video_stats_enabled(session_t *session, bool enabled) {
+    if (session == NULL) {
+        return;
+    }
+    SDL_LockMutex(session->mutex);
+    session->video_stats_enabled = enabled;
+    if (session->player != NULL) {
+        SS4S_PlayerSetVideoStatsEnabled(session->player, enabled);
+    }
+    SDL_UnlockMutex(session->mutex);
 }
 
 void streaming_display_size(session_t *session, short width, short height) {
