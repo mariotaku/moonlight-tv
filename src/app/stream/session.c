@@ -3,6 +3,7 @@
 #include "session_priv.h"
 
 #include "stream/session.h"
+#include "video/session_video.h"
 #include "app_settings.h"
 
 #include "backend/pcmanager/priv.h"
@@ -168,15 +169,16 @@ void session_set_mouse_grab(session_t *session, bool grab) {
 }
 
 void session_set_video_stats_enabled(session_t *session, bool enabled) {
-    if (session == NULL) {
-        return;
+    if (session != NULL) {
+        SDL_LockMutex(session->mutex);
+        session->video_stats_enabled = enabled;
+        if (session->player != NULL) {
+            SS4S_PlayerSetVideoStatsEnabled(session->player, enabled);
+        }
+        SDL_UnlockMutex(session->mutex);
     }
-    SDL_LockMutex(session->mutex);
-    session->video_stats_enabled = enabled;
-    if (session->player != NULL) {
-        SS4S_PlayerSetVideoStatsEnabled(session->player, enabled);
-    }
-    SDL_UnlockMutex(session->mutex);
+    // After ss4s: a snapshot that sees the new epoch also sees its cleared latency counter
+    vdec_stats_set_enabled(enabled);
 }
 
 void streaming_display_size(session_t *session, short width, short height) {

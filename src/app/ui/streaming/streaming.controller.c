@@ -64,6 +64,28 @@ bool streaming_stats_shown() {
     return overlay_showing || overlay_pinned;
 }
 
+// What the overlay shows. UI thread only; the decode thread hands over snapshots instead of sharing state.
+static struct {
+    struct VIDEO_STATS stats;
+    struct VIDEO_INFO info;
+    bool valid;
+} displayed;
+
+void streaming_stats_publish(streaming_stats_snapshot_t *snapshot) {
+    if (snapshot->epoch == vdec_stats_epoch()) {
+        displayed.stats = snapshot->stats;
+        displayed.info = snapshot->info;
+        displayed.valid = true;
+        streaming_refresh_stats();
+    }
+    free(snapshot);
+}
+
+// Called when stats go from hidden to shown: nothing was sampled meanwhile, so the old figure is stale
+static void stats_reopened(void) {
+    displayed.info.has_decoder_latency = false;
+}
+
 bool streaming_refresh_stats() {
     streaming_controller_t *controller = current_controller;
     if (!controller) { return false; }
@@ -71,14 +93,17 @@ bool streaming_refresh_stats() {
         return false;
     }
     app_t *app = controller->global;
-    const struct VIDEO_STATS *dst = &vdec_summary_stats;
-    const struct VIDEO_INFO *info = &vdec_stream_info;
-    if (info->width > 0 && info->height > 0) {
-        lv_label_set_text_fmt(controller->stats_items.decoder, "%s, %d\u00d7%d (%s)", vdec_stream_info.format, info->width,
-                              info->height, SS4S_ModuleInfoGetId(app->ss4s.selection.video_module));
+    const struct VIDEO_STATS *dst = &displayed.stats;
+    const struct VIDEO_INFO *info = &displayed.info;
+    const char *module_id = SS4S_ModuleInfoGetId(app->ss4s.selection.video_module);
+    if (!displayed.valid || info->format == NULL) {
+        // Nothing received for this stream yet
+        lv_label_set_text_fmt(controller->stats_items.decoder, "- (%s)", module_id);
+    } else if (info->width > 0 && info->height > 0) {
+        lv_label_set_text_fmt(controller->stats_items.decoder, "%s, %d\u00d7%d (%s)", info->format, info->width,
+                              info->height, module_id);
     } else {
-        lv_label_set_text_fmt(controller->stats_items.decoder, "%s (%s)", vdec_stream_info.format,
-                              SS4S_ModuleInfoGetId(app->ss4s.selection.video_module));
+        lv_label_set_text_fmt(controller->stats_items.decoder, "%s (%s)", info->format, module_id);
     }
     lv_label_set_text_fmt(controller->stats_items.audio, "%s, %s (%s)", audio_stream_info.format,
                           audio_stream_info.channels, SS4S_ModuleInfoGetId(app->ss4s.selection.audio_module));
@@ -88,13 +113,13 @@ bool streaming_refresh_stats() {
     if (dst->submittedFrames) {
         lv_label_set_text_fmt(controller->stats_items.drop_rate, "%.2f%%",
                               (float) dst->networkDroppedFrames / (float) dst->totalFrames * 100);
-        if (vdec_stream_info.has_host_latency) {
+        if (info->has_host_latency) {
             float avgCapLatency = (float) dst->totalCaptureLatency / (float) dst->submittedFrames / 10.0f;
             lv_label_set_text_fmt(controller->stats_items.host_latency, "avg %.2f ms", avgCapLatency);
         } else {
             lv_label_set_text_fmt(controller->stats_items.host_latency, "not available");
         }
-        if (vdec_stream_info.has_decoder_latency) {
+        if (info->has_decoder_latency) {
             float avgSubmitTime = (float) dst->totalSubmitTimeUs / (float) dst->submittedFrames / 1000.0f;
             lv_label_set_text_fmt(controller->stats_items.vdec_latency, "avg %.2f ms",
                                   avgSubmitTime + dst->avgDecoderLatency);
@@ -127,6 +152,7 @@ static void constructor(lv_fragment_t *self, void *args) {
     overlay_showing = false;
     // The new panel starts unpinned, so a pin left over from the last stream must not count
     overlay_pinned = false;
+    memset(&displayed, 0, sizeof(displayed));
 
     streaming_styles_init(controller);
 
@@ -290,7 +316,9 @@ bool show_overlay(streaming_controller_t *controller) {
     if (overlay_showing) {
         return false;
     }
+    bool was_shown = streaming_stats_shown();
     overlay_showing = true;
+    if (!was_shown) { stats_reopened(); }
     session_set_video_stats_enabled(controller->global->session, streaming_stats_shown());
     lv_obj_clear_flag(controller->base.obj, LV_OBJ_FLAG_HIDDEN);
 
@@ -361,9 +389,13 @@ static void pin_toggle(lv_event_t *e) {
     lv_fragment_t *fragment = lv_obj_get_user_data(toggle_view);
     bool checked = lv_obj_has_state(lv_event_get_current_target(e), LV_STATE_CHECKED);
     bool pinned = toggle_view->parent != fragment->obj;
+    bool was_shown = streaming_stats_shown();
     overlay_pinned = checked;
+    bool reopened = !was_shown && streaming_stats_shown();
+    if (reopened) { stats_reopened(); }
     streaming_controller_t *controller = (streaming_controller_t *) fragment;
     session_set_video_stats_enabled(controller->global->session, streaming_stats_shown());
+    if (reopened) { streaming_refresh_stats(); }
     if (checked == pinned) {
         return;
     }
