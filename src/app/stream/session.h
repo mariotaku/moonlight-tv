@@ -94,6 +94,12 @@ void session_screen_keyboard_closed(session_t *session);
 
 void session_set_mouse_grab(session_t *session, bool grab);
 
+/**
+ * Tell the video backend whether the stats overlay needs decoder stats. Safe from any thread and while the player
+ * is not open (the value is applied once it opens).
+ */
+void session_set_video_stats_enabled(session_t *session, bool enabled);
+
 bool session_accepting_input(session_t *session);
 
 void streaming_display_size(session_t *session, short width, short height);

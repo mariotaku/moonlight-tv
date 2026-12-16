@@ -37,8 +37,34 @@ static int lastFrameNumber;
 static bool need_idr_on_resume = false;
 static struct VIDEO_STATS vdec_temp_stats;
 static int vdec_stream_format = 0;
-VIDEO_STATS vdec_summary_stats;
-VIDEO_INFO vdec_stream_info;
+static VIDEO_INFO vdec_stream_info;
+// Shared with the UI thread, which switches stats on and off and compares epochs
+static SDL_atomic_t vdec_stats_epoch_value;
+static SDL_atomic_t vdec_stats_enabled;
+
+void vdec_stats_set_enabled(bool enabled) {
+    bool was = SDL_AtomicGet(&vdec_stats_enabled) != 0;
+    if (enabled && !was) {
+        // Epoch first, so a snapshot that observes enabled also observes the new epoch
+        SDL_AtomicAdd(&vdec_stats_epoch_value, 1);
+    }
+    SDL_AtomicSet(&vdec_stats_enabled, enabled ? 1 : 0);
+}
+
+int vdec_stats_epoch(void) {
+    return SDL_AtomicGet(&vdec_stats_epoch_value);
+}
+
+static void vdec_stats_post(const struct VIDEO_STATS *stats, const struct VIDEO_INFO *info, int epoch) {
+    streaming_stats_snapshot_t *snapshot = malloc(sizeof(streaming_stats_snapshot_t));
+    if (snapshot == NULL) { return; }
+    snapshot->stats = *stats;
+    snapshot->info = *info;
+    snapshot->epoch = epoch;
+    if (!app_bus_post(session->app, (bus_actionfunc) streaming_stats_publish, snapshot)) {
+        free(snapshot);
+    }
+}
 
 static int vdec_delegate_setup(int videoFormat, int width, int height, int redrawRate, void *context, int drFlags);
 
@@ -83,6 +109,10 @@ int vdec_delegate_setup(int videoFormat, int width, int height, int redrawRate, 
     player = session->player;
     memset(&vdec_temp_stats, 0, sizeof(vdec_temp_stats));
     memset(&vdec_stream_info, 0, sizeof(vdec_stream_info));
+    SDL_AtomicAdd(&vdec_stats_epoch_value, 1);
+    SDL_LockMutex(session->mutex);
+    SDL_AtomicSet(&vdec_stats_enabled, session->video_stats_enabled ? 1 : 0);
+    SDL_UnlockMutex(session->mutex);
     vdec_stream_format = videoFormat;
     vdec_stream_info.format = video_format_name(videoFormat);
     lastFrameNumber = 0;
@@ -128,6 +158,10 @@ int vdec_delegate_setup(int videoFormat, int width, int height, int redrawRate, 
 
     switch (SS4S_PlayerVideoOpen(player, &info)) {
         case SS4S_VIDEO_OPEN_OK: {
+            // Let the overlay name the codec before the first once-a-second update
+            struct VIDEO_STATS empty;
+            memset(&empty, 0, sizeof(empty));
+            vdec_stats_post(&empty, &vdec_stream_info, vdec_stats_epoch());
             return 0;
         }
         case SS4S_VIDEO_OPEN_UNSUPPORTED_CODEC:
@@ -249,25 +283,31 @@ int vdec_delegate_submit(PDECODE_UNIT decodeUnit) {
 }
 
 void vdec_stat_submit(const struct VIDEO_STATS *src, unsigned long now) {
-    struct VIDEO_STATS *dst = &vdec_summary_stats;
-    memcpy(dst, src, sizeof(struct VIDEO_STATS));
-    unsigned long delta = now - dst->measurementStartTimestamp;
+    struct VIDEO_STATS stats = *src;
+    unsigned long delta = now - stats.measurementStartTimestamp;
     if (delta <= 0) { return; }
-    dst->totalFps = (float) dst->totalFrames / ((float) delta / 1000);
-    dst->receivedFps = (float) dst->receivedFrames / ((float) delta / 1000);
-    dst->decodedFps = (float) dst->submittedFrames / ((float) delta / 1000);
-    LiGetEstimatedRttInfo(&dst->rtt, &dst->rttVariance);
-    if (!streaming_stats_shown()) {
+    stats.totalFps = (float) stats.totalFrames / ((float) delta / 1000);
+    stats.receivedFps = (float) stats.receivedFrames / ((float) delta / 1000);
+    stats.decodedFps = (float) stats.submittedFrames / ((float) delta / 1000);
+    LiGetEstimatedRttInfo(&stats.rtt, &stats.rttVariance);
+    // Epoch before enabled: a switch-on bumps the epoch first, so seeing it enabled here means any
+    // sample queried below was taken after ss4s cleared its counter, or carries a stale epoch.
+    int epoch = vdec_stats_epoch();
+    if (!SDL_AtomicGet(&vdec_stats_enabled)) {
+        // Nothing is sampled while hidden
         return;
     }
+    struct VIDEO_INFO info = vdec_stream_info;
     int latencyUs = 0;
     if (SS4S_PlayerGetVideoLatency(player, 0, &latencyUs)) {
-        dst->avgDecoderLatency = (float) latencyUs / 1000.0f;
-        vdec_stream_info.has_decoder_latency = true;
+        stats.avgDecoderLatency = (float) latencyUs / 1000.0f;
+        info.has_decoder_latency = true;
     } else {
-        dst->avgDecoderLatency = 0;
+        // No sample yet (e.g. just re-enabled): show "not available" instead of 0 ms
+        stats.avgDecoderLatency = 0;
+        info.has_decoder_latency = false;
     }
-    app_bus_post(session->app, (bus_actionfunc) streaming_refresh_stats, NULL);
+    vdec_stats_post(&stats, &info, epoch);
 }
 
 void stream_info_parse_size(PDECODE_UNIT decodeUnit, struct VIDEO_INFO *info) {
