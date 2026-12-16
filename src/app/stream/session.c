@@ -17,7 +17,6 @@
 #include "app_session.h"
 #include "ui/streaming/streaming.controller.h"
 #include "session_worker.h"
-#include "stream/video/session_video.h"
 #include "stream/input/session_virt_mouse.h"
 
 // Expected luminance values in SEI are in units of 0.0001 cd/m2
@@ -174,10 +173,6 @@ void session_set_video_stats_enabled(session_t *session, bool enabled) {
     }
     SDL_LockMutex(session->mutex);
     session->video_stats_enabled = enabled;
-    if (!enabled) {
-        // The last figure goes stale while hidden: show "not available" until a new sample arrives after re-enabling
-        vdec_stream_info.has_decoder_latency = false;
-    }
     if (session->player != NULL) {
         SS4S_PlayerSetVideoStatsEnabled(session->player, enabled);
     }
