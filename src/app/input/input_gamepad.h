@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <SDL_joystick.h>
 #include <SDL_gamecontroller.h>
 
@@ -28,6 +29,12 @@ void app_input_gamepad_set_motion_event_state(app_input_t *input, unsigned short
 
 void app_input_gamepad_set_controller_led(app_input_t *input, unsigned short controllerNumber, uint8_t r, uint8_t g,
                                           uint8_t b);
+
+void app_input_gamepad_set_adaptive_triggers(app_input_t *input, unsigned short controllerNumber, uint8_t eventFlags,
+                                             uint8_t typeLeft, uint8_t typeRight, const uint8_t *left,
+                                             const uint8_t *right);
+
+bool app_input_gamepad_is_dualsense(SDL_GameController *controller);
 
 app_gamepad_state_t * app_input_gamepad_state_init(app_input_t *input, SDL_GameController *controller);
 void app_input_gamepad_state_deinit(app_gamepad_state_t *state);
