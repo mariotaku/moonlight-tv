@@ -21,7 +21,15 @@ env:
 
 jobs:
   build:
-    name: Build
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Build
+            sanitize: "OFF"
+          - name: ASan + UBSan
+            sanitize: address,undefined
     runs-on: ubuntu-latest
     # Branches of this repository are already built by the push trigger,
     # so only build pull requests opened from forks.
@@ -47,7 +55,7 @@ jobs:
       - name: Configure CMake
         shell: bash
         working-directory: ${{github.workspace}}/build
-        run: cmake $GITHUB_WORKSPACE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DTARGET_DESKTOP=ON
+        run: cmake $GITHUB_WORKSPACE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DTARGET_DESKTOP=ON -DWITH_SANITIZE=${{ matrix.sanitize }}
 
       - name: Build
         working-directory: ${{github.workspace}}/build
@@ -57,4 +65,7 @@ jobs:
       - name: Test
         working-directory: ${{github.workspace}}/build
         shell: bash
-        run: xvfb-run ctest -C $BUILD_TYPE
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: xvfb-run ctest -C "$BUILD_TYPE" --output-on-failure
