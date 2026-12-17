@@ -37,6 +37,12 @@ bool session_handle_input_event(session_t *session, const SDL_Event *event) {
             break;
         }
         case SDL_MOUSEMOTION: {
+#if FEATURE_INPUT_EVMOUSE
+            if (!input->view_only && input->no_sdl_mouse && event->motion.which != SDL_TOUCH_MOUSEID) {
+                // Grabbed mice never reach SDL: this is the Magic Remote (touch is not).
+                session_evmouse_remote_moved(&input->evmouse, &event->motion);
+            }
+#endif
             stream_input_handle_mmotion(input, &event->motion, false);
             break;
         }
@@ -48,6 +54,12 @@ bool session_handle_input_event(session_t *session, const SDL_Event *event) {
         }
         case SDL_MOUSEBUTTONDOWN:
         case SDL_MOUSEBUTTONUP: {
+#if FEATURE_INPUT_EVMOUSE
+            if (!input->view_only && input->no_sdl_mouse && event->type == SDL_MOUSEBUTTONDOWN &&
+                event->button.which != SDL_TOUCH_MOUSEID) {
+                session_evmouse_remote_button(&input->evmouse);
+            }
+#endif
             if (!input->view_only && !input->no_sdl_mouse) {
                 stream_input_handle_mbutton(input, &event->button);
             }
