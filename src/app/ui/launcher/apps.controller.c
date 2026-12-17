@@ -619,6 +619,11 @@ static void launcher_toggle_hidden(apps_fragment_t *controller, const apploader_
 
 static void launcher_quit_game(apps_fragment_t *controller) {
     controller->quit_progress = progress_dialog_create(locstr("Quitting game..."));
+    // The game is being quit on the host, so it is no longer an ongoing stream.
+    int app_id = pcmanager_server_current_app(pcmanager, &controller->uuid);
+    if (app_id != 0) {
+        app_streamlist_remove(controller->global, &controller->uuid, app_id);
+    }
     pcmanager_quitapp(pcmanager, &controller->uuid, quitgame_cb, NULL);
 }
 

@@ -6,6 +6,8 @@
 #include <SDL.h>
 #include <lvgl.h>
 
+#include "uuidstr.h"
+
 #include "ui/config.h"
 #include "ui_input.h"
 #include "util/font.h"
@@ -60,6 +62,12 @@ bool ui_has_stream_renderer();
 bool ui_render_background();
 
 bool ui_dispatch_userevent(app_t *app, int which, void *data1, void *data2);
+
+/**
+ * @brief Start a streaming session for the given host/app by pushing a streaming fragment.
+ * Only valid while no session is active and the UI is open.
+ */
+void ui_start_streaming(app_t *app, const uuidstr_t *uuid, int app_id, const char *app_name);
 
 /**
  * @brief Check if GUI should consume input events, so it will not pass onto streaming
