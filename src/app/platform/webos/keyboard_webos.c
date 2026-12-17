@@ -9,6 +9,16 @@
 
 #include <Limelight.h>
 #include <SDL.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include "keyboard_gui.h"
 
 #include "util/bus.h"
 #include "util/user_event.h"
@@ -74,4 +84,90 @@ bool stream_input_webos_intercept_remote_keys(stream_input_t *input, const SDL_K
         default:
             return false;
     }
+}
+
+#define GUI_MONITOR_MAX_FDS 8
+
+struct keyboard_gui_t {
+    int fds[GUI_MONITOR_MAX_FDS];
+    unsigned count;
+};
+
+static bool has_key(const unsigned char *bits, unsigned key) {
+    return (bits[key / 8] & (1u << (key % 8))) != 0;
+}
+
+static bool is_gui_keyboard(int fd) {
+    unsigned char keys[(KEY_MAX / 8) + 1] = {0};
+    return ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) >= 0 &&
+           has_key(keys, KEY_A) && has_key(keys, KEY_LEFTCTRL) &&
+           (has_key(keys, KEY_LEFTMETA) || has_key(keys, KEY_RIGHTMETA));
+}
+
+keyboard_gui_t *keyboard_gui_open(void) {
+    keyboard_gui_t *keyboard = calloc(1, sizeof(*keyboard));
+    if (keyboard == NULL) {
+        return NULL;
+    }
+    DIR *dir = opendir("/dev/input");
+    if (dir == NULL) {
+        free(keyboard);
+        return NULL;
+    }
+    struct dirent *entry;
+    while (keyboard->count < GUI_MONITOR_MAX_FDS && (entry = readdir(dir)) != NULL) {
+        if (strncmp(entry->d_name, "event", 5) != 0) {
+            continue;
+        }
+        char path[64];
+        if (snprintf(path, sizeof(path), "/dev/input/%s", entry->d_name) >= (int) sizeof(path)) {
+            continue;
+        }
+        // SDL continues to receive both mouse and keyboard events.
+        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) {
+            continue;
+        }
+        if (!is_gui_keyboard(fd)) {
+            close(fd);
+            continue;
+        }
+        keyboard->fds[keyboard->count++] = fd;
+    }
+    closedir(dir);
+    if (keyboard->count == 0) {
+        free(keyboard);
+        return NULL;
+    }
+    return keyboard;
+}
+
+int keyboard_gui_state(const keyboard_gui_t *keyboard) {
+    if (keyboard == NULL) {
+        return -1;
+    }
+    int modifiers = 0;
+    for (unsigned i = 0; i < keyboard->count; i++) {
+        unsigned char keys[(KEY_MAX / 8) + 1] = {0};
+        if (ioctl(keyboard->fds[i], EVIOCGKEY(sizeof(keys)), keys) < 0) {
+            return -1;
+        }
+        if (has_key(keys, KEY_LEFTMETA)) {
+            modifiers |= KMOD_LGUI;
+        }
+        if (has_key(keys, KEY_RIGHTMETA)) {
+            modifiers |= KMOD_RGUI;
+        }
+    }
+    return modifiers;
+}
+
+void keyboard_gui_close(keyboard_gui_t *keyboard) {
+    if (keyboard == NULL) {
+        return;
+    }
+    for (unsigned i = 0; i < keyboard->count; i++) {
+        close(keyboard->fds[i]);
+    }
+    free(keyboard);
 }

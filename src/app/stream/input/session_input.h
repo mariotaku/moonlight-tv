@@ -46,7 +46,17 @@ typedef struct stream_input_t {
 #if FEATURE_INPUT_EVMOUSE
     session_evmouse_t evmouse;
 #endif
+#if TARGET_WEBOS
+    struct keyboard_gui_t *keyboard_gui;
+    unsigned physical_gui_seen;
+    unsigned webos_gui_rearm;
+    Uint32 physical_gui_poll_ticks;
+#endif
 } stream_input_t;
+
+#if TARGET_WEBOS
+void stream_input_update_webos_gui(stream_input_t *input);
+#endif
 
 void session_input_init(stream_input_t *input, session_t *session, app_input_t *app_input,
                         const session_config_t *settings);

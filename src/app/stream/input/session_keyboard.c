@@ -11,6 +11,11 @@
 
 #include "vk.h"
 
+#if TARGET_WEBOS
+#include "platform/webos/keyboard_gui.h"
+#include "stream/session_priv.h"
+#endif
+
 enum KeyCombo {
     KeyComboQuit,
     KeyComboUngrabInput,
@@ -77,6 +82,84 @@ static int keys_code_comparator(struct KeysDown *p, const void *fv) {
 static bool isSystemKeyCaptureActive() {
     return app_configuration->syskey_capture;
 }
+
+#if TARGET_WEBOS
+static bool track_webos_gui(const stream_input_t *input) {
+    return input->session->app->os_info.version.major == 6 && isSystemKeyCaptureActive() &&
+           !input->view_only;
+}
+
+static bool webos_gui_repeat_is_new_press(const stream_input_t *input, SDL_Scancode scancode) {
+    unsigned bit;
+    switch (scancode) {
+        case SDL_SCANCODE_LGUI:
+            bit = KMOD_LGUI;
+            break;
+        case SDL_SCANCODE_RGUI:
+            bit = KMOD_RGUI;
+            break;
+        default:
+            return false;
+    }
+    if (!(input->webos_gui_rearm & bit) || !track_webos_gui(input)) {
+        return false;
+    }
+    int physical = keyboard_gui_state(input->keyboard_gui);
+    return physical >= 0 && (physical & bit);
+}
+
+static void reconcile_webos_gui(stream_input_t *input, SDL_Keymod modifiers, int physical) {
+    /* A physical release is authoritative only after observing that same key down.
+     * The keyboard device may be inaccessible or may belong to another keyboard. */
+    const short win_keys[] = {VK_LWIN, VK_RWIN};
+    const unsigned gui_bits[] = {KMOD_LGUI, KMOD_RGUI};
+    for (unsigned i = 0; i < SDL_arraysize(win_keys); i++) {
+        short vk = win_keys[i];
+        unsigned bit = gui_bits[i];
+        struct KeysDown *node = keys_find_by(_pressed_keys, &vk, &keys_code_comparator);
+        if (node == NULL) {
+            continue;
+        }
+        if (physical >= 0 && (physical & bit)) {
+            input->physical_gui_seen |= bit;
+        }
+        bool physical_release = physical >= 0 && (input->physical_gui_seen & bit) && !(physical & bit);
+        if (!physical_release && (modifiers & KMOD_GUI)) {
+            continue;
+        }
+        int result = LiSendKeyboardEvent(0x8000 | vk, KEY_ACTION_UP, 0);
+        if (result == 0) {
+            _pressed_keys = keys_remove(_pressed_keys, node);
+            free(node);
+            keydown_count--;
+            input->physical_gui_seen &= ~bit;
+            if (physical_release) {
+                /* SDL may still think this key is down and mark its next press as a repeat. */
+                input->webos_gui_rearm |= bit;
+            }
+        }
+    }
+}
+
+void stream_input_update_webos_gui(stream_input_t *input) {
+    if (_pressed_keys == NULL || !track_webos_gui(input)) {
+        return;
+    }
+    const short left = VK_LWIN, right = VK_RWIN;
+    if ((!keys_find_by(_pressed_keys, &left, &keys_code_comparator) &&
+         !keys_find_by(_pressed_keys, &right, &keys_code_comparator)) ||
+        SDL_HasEvents(SDL_KEYDOWN, SDL_KEYUP)) {
+        return;
+    }
+    Uint32 now = SDL_GetTicks();
+    int physical = -1;
+    if (now - input->physical_gui_poll_ticks >= 8) {
+        input->physical_gui_poll_ticks = now;
+        physical = keyboard_gui_state(input->keyboard_gui);
+    }
+    reconcile_webos_gui(input, SDL_GetModState(), physical);
+}
+#endif
 
 void performPendingSpecialKeyCombo(stream_input_t *input) {
     // The caller must ensure all keys are up
@@ -177,7 +260,13 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
     if (event->repeat) {
         // Ignore repeat key down events
         SDL_assert_release(event->state == SDL_PRESSED);
+#if TARGET_WEBOS
+        if (!webos_gui_repeat_is_new_press(input, event->keysym.scancode)) {
+            return;
+        }
+#else
         return;
+#endif
     }
 
     // Set modifier flags
@@ -410,6 +499,35 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
         }
     }
 
+#if TARGET_WEBOS
+    if (track_webos_gui(input)) {
+        bool win_key = keyCode == VK_LWIN || keyCode == VK_RWIN;
+        if (!win_key && event->state == SDL_PRESSED) {
+            reconcile_webos_gui(input, event->keysym.mod, -1);
+        }
+        if (win_key) {
+            unsigned bit = keyCode == VK_LWIN ? KMOD_LGUI : KMOD_RGUI;
+            input->webos_gui_rearm &= ~bit;
+            bool tracked = keys_find_by(_pressed_keys, &keyCode, &keys_code_comparator) != NULL;
+            if (tracked == (event->state == SDL_PRESSED)) {
+                return;
+            }
+            input->physical_gui_seen &= ~bit;
+            if (event->state == SDL_PRESSED) {
+                int physical = keyboard_gui_state(input->keyboard_gui);
+                if (physical >= 0 && (physical & bit)) {
+                    input->physical_gui_seen |= bit;
+                }
+            }
+        } else if (modifiers & MODIFIER_META) {
+            const short left = VK_LWIN, right = VK_RWIN;
+            if (!keys_find_by(_pressed_keys, &left, &keys_code_comparator) &&
+                !keys_find_by(_pressed_keys, &right, &keys_code_comparator)) {
+                modifiers &= ~MODIFIER_META;
+            }
+        }
+    }
+#endif
     // Track the key state, so we always know which keys are down
     if (event->state == SDL_PRESSED) {
         struct KeysDown *node = keys_new();
