@@ -35,7 +35,10 @@ struct session_t {
     SDL_cond *cond;
     SDL_mutex *mutex;
     SDL_Thread *thread;
+    /** Guarded by `mutex`: the worker sets and clears it around the player's lifetime */
     SS4S_Player *player;
+    /** Guarded by `mutex`: whether the UI wants video stats, applied to the player as soon as it opens */
+    bool video_stats_enabled;
 };
 
 void session_set_state(session_t *session, STREAMING_STATE state);

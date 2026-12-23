@@ -60,4 +60,14 @@ bool streaming_stats_shown();
 
 bool streaming_refresh_stats();
 
+/** Stats handed from the decode thread to the UI thread. Heap allocated, owned by the receiver. */
+typedef struct streaming_stats_snapshot_t {
+    struct VIDEO_STATS stats;
+    struct VIDEO_INFO info;
+    int epoch;
+} streaming_stats_snapshot_t;
+
+/** UI thread only. Takes ownership of snapshot; stale ones (older epoch) are dropped. */
+void streaming_stats_publish(streaming_stats_snapshot_t *snapshot);
+
 void streaming_notice_show(const char *message);
