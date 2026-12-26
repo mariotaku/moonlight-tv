@@ -58,7 +58,12 @@ int session_worker(session_t *session) {
 
     SDL_LockMutex(session->mutex);
     session->player = SS4S_PlayerOpen();
+#ifdef MOONLIGHT_BENCH_STATS
+    // The benchmark samples latency even when the stats overlay is hidden.
+    SS4S_PlayerSetVideoStatsEnabled(session->player, true);
+#else
     SS4S_PlayerSetVideoStatsEnabled(session->player, session->video_stats_enabled);
+#endif
     SDL_UnlockMutex(session->mutex);
     SS4S_PlayerSetWaitAudioVideoReady(session->player, true);
     SS4S_PlayerSetViewportSize(session->player, app->ui.width, app->ui.height);
