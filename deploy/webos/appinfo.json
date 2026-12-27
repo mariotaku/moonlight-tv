@@ -12,5 +12,6 @@
     "dialAppName": "Moonlight",
     "appDescription": "Open Source NVIDIA GameStream Client",
     "supportTouchMode": "full",
+    "useAllKeyboardKeys": true,
     "useAllMouseButtons": true
 }
