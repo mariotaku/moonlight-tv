@@ -15,6 +15,7 @@
 #include "input/app_input.h"
 #include "backend/backend_root.h"
 #include "ui/root.h"
+#include "app_streamlist.h"
 
 #if FEATURE_INPUT_LIBCEC
 
@@ -55,6 +56,15 @@ typedef struct app_t {
 #endif
     app_wakelock_t *wakelock;
     session_t *session;
+    // Connections that have an ongoing stream (game still running on the host).
+    streamlist_entry_t *streamlist;
+    // A stream switch that is waiting for the current session to be torn down.
+    bool has_pending_switch;
+    struct {
+        uuidstr_t uuid;
+        int app_id;
+        char *app_name;
+    } pending_switch;
 } app_t;
 
 int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *argv[]);
