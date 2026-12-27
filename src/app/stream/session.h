@@ -64,6 +64,8 @@ typedef struct session_config_t {
     int touchpad_speed;
     bool touchpad_multitouch;
     bool touchpad_natural_scroll;
+    int controller_emulation;
+    bool xbox_emulation_shortcut;
     uint8_t stick_deadzone;
 } session_config_t;
 

@@ -36,6 +36,12 @@ bool session_handle_input_event(session_t *session, const SDL_Event *event) {
             stream_input_handle_cdevice(input, &event->cdevice);
             break;
         }
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+        case SDL_JOYBATTERYUPDATED: {
+            stream_input_handle_jbattery(input, &event->jbattery);
+            break;
+        }
+#endif
         case SDL_MOUSEMOTION: {
             stream_input_handle_mmotion(input, &event->motion, false);
             break;

@@ -9,11 +9,12 @@ if (MOONLIGHT_VERSION)
 else ()
     execute_process(COMMAND curl -s "https://api.github.com/repos/mariotaku/moonlight-tv/releases/latest"
             OUTPUT_VARIABLE MOONLIGHT_LATEST_RELEASE ERROR_QUIET)
-    string(JSON MOONLIGHT_VERSION GET "${MOONLIGHT_LATEST_RELEASE}" "tag_name")
-    if (MOONLIGHT_VERSION)
-        string(REGEX REPLACE "v([0-9]+)" "\\1" MOONLIGHT_VERSION "${MOONLIGHT_VERSION}")
+    string(JSON MOONLIGHT_VERSION ERROR_VARIABLE MOONLIGHT_VERSION_ERR
+            GET "${MOONLIGHT_LATEST_RELEASE}" "tag_name")
+    if (NOT MOONLIGHT_VERSION_ERR AND MOONLIGHT_VERSION)
+        string(REGEX REPLACE "^v([0-9]+\\.[0-9]+\\.[0-9]+).*" "\\1" MOONLIGHT_VERSION "${MOONLIGHT_VERSION}")
     else ()
-        set(MOONLIGHT_VERSION "0.0.0")
+        set(MOONLIGHT_VERSION "1.6.37")
     endif ()
 endif ()
 
