@@ -415,20 +415,22 @@ void stream_input_handle_key(stream_input_t *input, const SDL_KeyboardEvent *eve
         struct KeysDown *node = keys_new();
         node->keyCode = keyCode;
         _pressed_keys = keys_append(_pressed_keys, node);
+        if (!input->view_only) {
+            keydown_count++;
+        }
     } else {
         struct KeysDown *node = keys_find_by(_pressed_keys, &keyCode, &keys_code_comparator);
         if (node) {
             _pressed_keys = keys_remove(_pressed_keys, node);
             free(node);
+            // A local shortcut can consume the press and leave only the release.
+            if (!input->view_only) {
+                keydown_count--;
+            }
         }
     }
 
     if (!input->view_only) {
-        if (event->state == SDL_PRESSED) {
-            keydown_count++;
-        } else if (event->state == SDL_RELEASED) {
-            keydown_count--;
-        }
         LiSendKeyboardEvent(0x8000 | keyCode,
                             event->state == SDL_PRESSED ? KEY_ACTION_DOWN : KEY_ACTION_UP,
                             modifiers);
