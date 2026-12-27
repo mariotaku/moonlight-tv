@@ -79,3 +79,11 @@ void session_update_touchpad_tap_hold(session_t *session) {
         stream_input_update_touchpad_tap_hold(input);
     }
 }
+
+#if TARGET_WEBOS
+void session_update_webos_gui(session_t *session) {
+    if (session_has_input(session)) {
+        stream_input_update_webos_gui(&session->input);
+    }
+}
+#endif

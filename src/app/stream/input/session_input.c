@@ -21,6 +21,11 @@
 #include "stream/session_priv.h"
 #include "session_evmouse.h"
 
+#if TARGET_WEBOS
+#include "app.h"
+#include "platform/webos/keyboard_gui.h"
+#endif
+
 /* Pointer travel, in host pixels, for a finger swept across the full width of the
  * touchpad at 100% sensitivity. Vertical travel is derived from each pad's own
  * aspect ratio at motion time, so a given physical movement feels the same on
@@ -44,6 +49,16 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
                                               : -TOUCHPAD_SCROLL_FINGER_SCALE;
     input->touchpads = NULL;
     input->touchpad_count = 0;
+#if TARGET_WEBOS
+    input->keyboard_gui = NULL;
+    input->physical_gui_seen = 0;
+    input->webos_gui_rearm = 0;
+    input->physical_gui_poll_ticks = 0;
+    if (!config->view_only && session->app->os_info.version.major == 6 &&
+        app_configuration->syskey_capture) {
+        input->keyboard_gui = keyboard_gui_open();
+    }
+#endif
 #if FEATURE_INPUT_EVMOUSE
     if (!config->view_only && config->hardware_mouse) {
         session_evmouse_init(&input->evmouse, session);
@@ -52,6 +67,10 @@ void session_input_init(stream_input_t *input, session_t *session, app_input_t *
 }
 
 void session_input_deinit(stream_input_t *input) {
+#if TARGET_WEBOS
+    keyboard_gui_close(input->keyboard_gui);
+    input->keyboard_gui = NULL;
+#endif
     stream_input_touchpad_mouse_deinit(input);
 #if FEATURE_INPUT_EVMOUSE
     const session_config_t *config = &input->session->config;
