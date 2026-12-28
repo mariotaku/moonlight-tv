@@ -24,6 +24,9 @@
 #include "ui/fatal_error.h"
 #include "app_error.h"
 #include "app_session.h"
+#if TARGET_WEBOS
+#include "platform/webos/app_webos.h"
+#endif
 #include "stream/embed_wrapper.h"
 
 PCONFIGURATION app_configuration = NULL;
@@ -68,9 +71,9 @@ int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *a
     SDL_SetHint(SDL_HINT_WEBOS_CURSOR_FREQUENCY, "60");
     SDL_SetHint(SDL_HINT_WEBOS_CURSOR_CALIBRATION_DISABLE, "true");
     SDL_SetHint(SDL_HINT_WEBOS_HIDAPI_IGNORE_BLUETOOTH_DEVICES, "0x057e/0x0000");
-    // webOS 25 and later open the LG Gaming Portal from the gamepad View button; it is never wanted here.
-    // The policy also blocks Quick Settings and Input, so keep it off where the Portal does not exist.
-    if (app->os_info.version.major >= 10) {
+    // Blocking the Gaming Portal shortcut also disables Quick Settings and Input.
+    // Some webOS 25 TVs ship without the Portal.
+    if (app->os_info.version.major >= 10 && webos_app_installed("com.twin.app.gamingportal")) {
         SDL_SetHint(SDL_HINT_WEBOS_ACCESS_POLICY_KEYACTION_LAUNCH_APP, "false");
     }
     if (app->settings.syskey_capture) {
