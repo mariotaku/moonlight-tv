@@ -11,11 +11,11 @@ from pathlib import Path
 from statistics import median
 
 MARKER = "ML_BENCH_V1 "
-FIELDS = (
+FIELDS = frozenset((
     "duration_ms", "total", "received", "submitted", "dropped",
     "host_01ms", "submit_us", "decoder_us", "rtt_ms", "rtt_var_ms",
     "tv_copy_us", "tv_feed_us",
-)
+))
 VALUES = re.compile(r"([a-z_][a-z_0-9]*)=(-?[0-9]+)")
 METRICS = (
     ("received_fps", "Received FPS"),
@@ -35,15 +35,14 @@ def parse_line(line):
         return None
     # Parse complete tokens so unknown, malformed, or duplicate counters do
     # not silently alter the outcome of an A/B comparison.
-    values = {}
+    row = {}
     for token in line.split(MARKER, 1)[1].split():
         match = VALUES.fullmatch(token)
-        if match is None or match.group(1) in values:
+        if match is None or match[1] in row:
             raise ValueError("invalid or duplicate benchmark field")
-        values[match.group(1)] = match.group(2)
-    if set(values) != set(FIELDS):
+        row[match[1]] = int(match[2])
+    if row.keys() != FIELDS:
         raise ValueError("bad benchmark sample fields")
-    row = {key: int(value) for key, value in values.items()}
     if (row["duration_ms"] <= 0 or row["total"] < row["received"] or
         row["received"] < row["submitted"] or row["dropped"] > row["total"] or
         any(row[k] < 0 for k in FIELDS if k != "decoder_us") or

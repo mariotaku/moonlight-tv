@@ -70,6 +70,18 @@ class BenchmarkTests(unittest.TestCase):
             path.write_text(sample(decoder_us=-1) * 20)
             self.assertIsNone(summarize_run(path)["decoder_ms"])
 
+    def test_weighting_ignores_missing_decoder_and_empty_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "run.log"
+            path.write_text("noise\n" + sample(duration_ms=500, submitted=10, decoder_us=2000) +
+                            sample(duration_ms=1500, submitted=30, rtt_ms=12, decoder_us=6000) +
+                            sample(submitted=50, decoder_us=-1) + sample(submitted=0, decoder_us=9000))
+            run = summarize_run(path, 4)
+            self.assertEqual(run["windows"], 4)
+            self.assertEqual(run["rtt_ms"], 9.5)
+            self.assertEqual(run["decoder_ms"], 5)
+            self.assertEqual(run["submitted_fps"], 22.5)
+
     def test_report_does_not_claim_displayed_fps(self):
         base = [{"received_fps": 60, "submitted_fps": 59, "drop_pct": 0,
                  "host_ms": 2, "submit_ms": 3, "tv_copy_ms": 1, "tv_feed_ms": 2,
