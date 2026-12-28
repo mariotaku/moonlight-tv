@@ -172,9 +172,11 @@ void session_set_video_stats_enabled(session_t *session, bool enabled) {
     if (session != NULL) {
         SDL_LockMutex(session->mutex);
         session->video_stats_enabled = enabled;
+#ifndef MOONLIGHT_BENCH_STATS
         if (session->player != NULL) {
             SS4S_PlayerSetVideoStatsEnabled(session->player, enabled);
         }
+#endif
         SDL_UnlockMutex(session->mutex);
     }
     // After ss4s: a snapshot that sees the new epoch also sees its cleared latency counter
