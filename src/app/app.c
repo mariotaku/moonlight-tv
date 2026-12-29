@@ -26,6 +26,10 @@
 #include "app_session.h"
 #include "stream/embed_wrapper.h"
 
+#if TARGET_WEBOS
+#include "platform/webos/app_webos.h"
+#endif
+
 PCONFIGURATION app_configuration = NULL;
 
 static void quit_confirm_cb(lv_event_t *e);
@@ -59,6 +63,9 @@ int app_init(app_t *app, app_settings_loader *settings_loader, int argc, char *a
     libs_init(app, argc, argv);
 
     app_init_locale();
+#if TARGET_WEBOS
+    app_webos_init_curl();
+#endif
     backend_init(&app->backend, app);
 
 #if TARGET_WEBOS

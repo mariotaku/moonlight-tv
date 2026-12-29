@@ -19,3 +19,8 @@
 #pragma once
 
 void app_webos_open_ribbon();
+
+/**
+ * Prepare libcurl for use from several threads. Call this before any request is made.
+ */
+void app_webos_init_curl();
