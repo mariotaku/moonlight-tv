@@ -54,6 +54,8 @@ static int applist_name_comparator(apploader_item_t *p1, apploader_item_t *p2);
 
 static void task_callback(apploader_task_ctx_t *task);
 
+static void task_canceled(apploader_task_ctx_t *task);
+
 static apploader_list_t *apps_create(const struct pclist_t *node, PAPP_LIST ll);
 
 apploader_t *apploader_create(app_t *app, const uuidstr_t *uuid, const apploader_cb_t *cb, void *userdata) {
@@ -161,6 +163,11 @@ static void task_finalize(apploader_task_ctx_t *task, int result) {
     if (result == ECANCELED) {
         if (task->result != NULL) {
             apploader_list_free(task->result);
+            task->result = NULL;
+        }
+        /* The state belongs to the main thread. Without this it stays at loading, and the list never loads again */
+        if (app_bus_post(task->loader->app, (bus_actionfunc) task_canceled, task)) {
+            return;
         }
     } else if (app_bus_post(task->loader->app, (bus_actionfunc) task_callback, task)) {
         return;
@@ -184,6 +191,12 @@ static void task_callback(apploader_task_ctx_t *task) {
         }
     }
     apploader_unref(loader);
+    free(task);
+}
+
+static void task_canceled(apploader_task_ctx_t *task) {
+    task->loader->state = APPLOADER_STATE_IDLE;
+    apploader_unref(task->loader);
     free(task);
 }
 
