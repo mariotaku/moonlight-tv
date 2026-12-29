@@ -3,6 +3,8 @@
 #include "backend/pcmanager/pclist.h"
 
 #include <assert.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "errors.h"
 #include "util/bus.h"
@@ -11,11 +13,19 @@
 #include "ui/fatal_error.h"
 
 int worker_host_update(worker_context_t *context) {
+    pcmanager_lock(context->manager);
     const pclist_t *node = pcmanager_node(context->manager, &context->uuid);
     if (node == NULL) {
+        pcmanager_unlock(context->manager);
         return GS_FAILED;
     }
-    return pcmanager_update_by_host(context, node->server->serverInfo.address, node->server->extPort, true);
+    /* Another refresh of the host can free node->server in the meantime */
+    char *address = strdup(node->server->serverInfo.address);
+    uint16_t port = node->server->extPort;
+    pcmanager_unlock(context->manager);
+    int ret = pcmanager_update_by_host(context, address, port, true);
+    free(address);
+    return ret;
 }
 
 int pcmanager_update_by_host(worker_context_t *context, const char *ip, uint16_t port, bool force) {
