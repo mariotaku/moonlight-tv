@@ -79,7 +79,7 @@ static void coverloader_filecache_put(coverloader_req_t *req);
 
 static bool coverloader_fetch(coverloader_req_t *req);
 
-static void coverloader_run_on_main(img_loader_t *loader, img_loader_run_on_main_fn fn, void *args);
+static bool coverloader_run_on_main(img_loader_t *loader, img_loader_run_on_main_fn fn, void *args);
 
 static void img_loader_start_cb(coverloader_req_t *req);
 
@@ -394,9 +394,9 @@ static bool coverloader_fetch(coverloader_req_t *req) {
     return coverloader_filecache_get(req);
 }
 
-static void coverloader_run_on_main(img_loader_t *loader, img_loader_run_on_main_fn fn, void *args) {
+static bool coverloader_run_on_main(img_loader_t *loader, img_loader_run_on_main_fn fn, void *args) {
     (void) loader;
-    app_bus_post(global, (bus_actionfunc) fn, args);
+    return app_bus_post(global, (bus_actionfunc) fn, args);
 }
 
 static void img_loader_start_cb(coverloader_req_t *req) {
