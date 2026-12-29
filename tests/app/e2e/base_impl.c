@@ -29,6 +29,9 @@ static void cursor_style_cb(lv_event_t *e) {
 }
 
 void setUp(void) {
+    // Fail the download of the controller database at once. Closing the app does not wait for it, and crashes if it is
+    // still running, which happens in short tests.
+    SDL_setenv("https_proxy", "http://127.0.0.1:1", 1);
     app_init(&app, settingsLoader, argc, argv);
     app_ui_open(&app.ui, false, NULL);
 
