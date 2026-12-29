@@ -35,7 +35,7 @@ typedef struct img_loader_req_t {
     uuidstr_t server_id;
     int id;
     lv_obj_t *target;
-    lv_coord_t target_width, target_height;
+    lv_coord_t target_width, target_height, target_radius;
     memcache_item_t *src;
     bool finished;
     SDL_Surface *cached;
@@ -177,9 +177,14 @@ void coverloader_unref(coverloader_t *loader) {
 
 void coverloader_display(coverloader_t *loader, const uuidstr_t *uuid, int id, lv_obj_t *target,
                          lv_coord_t target_width, lv_coord_t target_height) {
-    coverloader_req_t *existing = reqlist_find_by(loader->reqlist, target, reqlist_find_by_target);
-    if (existing && existing->task) {
-        img_loader_cancel(loader->base_loader, existing->task);
+    /* Requests already running will finish even if cancelled, so make sure none of them can touch the target anymore */
+    coverloader_req_t *existing;
+    while ((existing = reqlist_find_by(loader->reqlist, target, reqlist_find_by_target)) != NULL) {
+        lv_obj_remove_event_cb_with_user_data(target, target_deleted_cb, existing);
+        existing->target = NULL;
+        if (existing->task) {
+            img_loader_cancel(loader->base_loader, existing->task);
+        }
     }
 
     coverloader_req_t *req = reqlist_new();
@@ -189,6 +194,7 @@ void coverloader_display(coverloader_t *loader, const uuidstr_t *uuid, int id, l
     req->target = target;
     req->target_width = target_width;
     req->target_height = target_height;
+    req->target_radius = lv_obj_get_style_radius(target, 0);
     req->finished = false;
     lv_obj_add_event_cb(target, target_deleted_cb, LV_EVENT_DELETE, req);
     loader->reqlist = reqlist_append(loader->reqlist, req);
@@ -251,7 +257,7 @@ static void coverloader_memcache_put(coverloader_req_t *req) {
         result = memcache_item_new();
         result->target_width = req->target_width;
         result->target_height = req->target_height;
-        result->target_radius = lv_obj_get_style_radius(req->target, 0);
+        result->target_radius = req->target_radius;
         lv_img_dsc_t *src = &result->src;
         lv_sdl_img_data_t *data = &result->data;
         data->type = LV_SDL_IMG_TYPE_TEXTURE;
@@ -412,7 +418,7 @@ static void img_loader_result_cb(coverloader_req_t *req) {
         goto done;
     }
 
-    lv_obj_remove_event_cb(req->target, target_deleted_cb);
+    lv_obj_remove_event_cb_with_user_data(req->target, target_deleted_cb, req);
     appitem_viewholder_t *holder = req->target->user_data;
     img_set_cover(req->target, req->src);
     if (req->src) {
@@ -428,7 +434,7 @@ static void img_loader_result_cb(coverloader_req_t *req) {
 
 static void img_loader_cancel_cb(coverloader_req_t *req) {
     if (req->target) {
-        lv_obj_remove_event_cb(req->target, target_deleted_cb);
+        lv_obj_remove_event_cb_with_user_data(req->target, target_deleted_cb, req);
     }
     req->task = NULL;
     coverloader_t *loader = req->loader;
