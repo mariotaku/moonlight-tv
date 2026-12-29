@@ -18,4 +18,8 @@
 
 #pragma once
 
+#include <stdbool.h>
+
 void app_webos_open_ribbon();
+
+bool webos_app_installed(const char *app_id);

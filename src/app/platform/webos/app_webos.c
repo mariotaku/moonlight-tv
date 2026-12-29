@@ -87,39 +87,44 @@ void app_webos_open_ribbon() {
     HLunaServiceCallSync("luna://com.webos.applicationManager/launch", payload, true, NULL);
 }
 
-/**
- * Call a luna method and copy a string value from its reply.
- * @param object_key Key of the object holding the value, or NULL if it's in the reply root
- */
+// Return an owned value from the reply root or a nested object.
+static jvalue_ref luna_get_value(const char *uri, const char *payload, const char *object_key, const char *key) {
+    char *reply = NULL;
+    if (!HLunaServiceCallSync(uri, payload, true, &reply) || !reply) {
+        free(reply);
+        return jinvalid();
+    }
+    jvalue_ref root = jdom_create(j_cstr_to_buffer(reply), jschema_all(), NULL);
+    jvalue_ref obj = root;
+    if (object_key && jis_object(root)) {
+        obj = jobject_get(root, j_cstr_to_buffer(object_key));
+    }
+    jvalue_ref value = jis_object(obj) ? jvalue_copy(jobject_get(obj, j_cstr_to_buffer(key))) : jinvalid();
+    j_release(&root);
+    free(reply);
+    return value;
+}
+
 static bool luna_get_string(const char *uri, const char *payload, const char *object_key, const char *key,
                             char *buf, size_t size) {
-    char *reply = NULL;
-    if (!HLunaServiceCallSync(uri, payload, true, &reply) || reply == NULL) {
-        return false;
+    jvalue_ref value = luna_get_value(uri, payload, object_key, key);
+    bool found = jis_string(value) && size > 0 && jstring_size(value) > 0;
+    if (found) {
+        raw_buffer str = jstring_get_fast(value);
+        size_t len = (size_t) str.m_len < size - 1 ? (size_t) str.m_len : size - 1;
+        memcpy(buf, str.m_str, len);
+        buf[len] = '\0';
     }
-    bool found = false;
-    JSchemaInfo schema_info;
-    jschema_info_init(&schema_info, jschema_all(), NULL, NULL);
-    jdomparser_ref parser = jdomparser_create(&schema_info, 0);
-    if (jdomparser_feed(parser, reply, (int) strlen(reply)) && jdomparser_end(parser)) {
-        jvalue_ref value = jdomparser_get_result(parser);
-        if (object_key != NULL) {
-            value = jobject_get(value, j_cstr_to_buffer(object_key));
-        }
-        value = jobject_get(value, j_cstr_to_buffer(key));
-        if (jis_string(value)) {
-            raw_buffer str = jstring_get_fast(value);
-            if (str.m_len > 0) {
-                size_t len = (size_t) str.m_len < size - 1 ? (size_t) str.m_len : size - 1;
-                memcpy(buf, str.m_str, len);
-                buf[len] = '\0';
-                found = true;
-            }
-        }
-    }
-    jdomparser_release(&parser);
-    free(reply);
+    j_release(&value);
     return found;
+}
+
+static bool luna_get_bool(const char *uri, const char *payload, const char *key, bool fallback) {
+    jvalue_ref value = luna_get_value(uri, payload, NULL, key);
+    bool result;
+    bool valid = jboolean_get(value, &result) == CONV_OK;
+    j_release(&value);
+    return valid ? result : fallback;
 }
 
 bool app_load_device_name(char *buf, size_t size) {
@@ -132,4 +137,14 @@ bool app_load_device_name(char *buf, size_t size) {
     commons_log_info("APP", "TV name unavailable, using model name for pairing");
     return luna_get_string("luna://com.webos.service.tv.systemproperty/getSystemInfo", "{\"keys\":[\"modelName\"]}",
                            NULL, "modelName", buf, size);
+}
+
+bool webos_app_installed(const char *app_id) {
+    char payload[256];
+    int len = snprintf(payload, sizeof(payload), "{\"appId\":\"%s\"}", app_id);
+    if (len < 0 || (size_t) len >= sizeof(payload)) {
+        return true;
+    }
+
+    return luna_get_bool("luna://com.webos.applicationManager/getAppLoadStatus", payload, "exist", true);
 }
