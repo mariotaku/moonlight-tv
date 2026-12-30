@@ -7,7 +7,7 @@
 typedef struct app_input_t app_input_t;
 typedef struct app_gamepad_state_t app_gamepad_state_t;
 
-app_gamepad_state_t *app_input_init_gamepad(app_input_t *input, int device_index);
+bool app_input_init_gamepad(app_input_t *input, int device_index);
 
 void app_input_close_gamepad(app_input_t *input, SDL_JoystickID sdl_id);
 

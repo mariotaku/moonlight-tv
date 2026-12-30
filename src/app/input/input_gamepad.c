@@ -17,7 +17,7 @@ static short next_gamepad_gs_id(app_input_t *input);
 
 static bool is_same_gamepad(const app_gamepad_state_t *state, SDL_GameController *controller);
 
-app_gamepad_state_t *app_input_init_gamepad(app_input_t *input, int device_index) {
+bool app_input_init_gamepad(app_input_t *input, int device_index) {
     SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(device_index);
     char guidstr[33];
     SDL_JoystickGetGUIDString(guid, guidstr, 33);
@@ -27,13 +27,13 @@ app_gamepad_state_t *app_input_init_gamepad(app_input_t *input, int device_index
         if (!controller) {
             commons_log_error("Input", "Could not open gamecontroller %i. GUID: %s, error: %s", device_index, guidstr,
                               SDL_GetError());
-            return NULL;
+            return false;
         }
 
         app_gamepad_state_t *state = app_input_gamepad_state_init(input, controller);
         if (state == NULL) {
             SDL_GameControllerClose(controller);
-            return NULL;
+            return false;
         }
         assert(state->gs_id >= 0);
 #if FEATURE_GAMEPAD_TOUCHPAD_GRAB
@@ -44,11 +44,11 @@ app_gamepad_state_t *app_input_init_gamepad(app_input_t *input, int device_index
 #endif
         input->activeGamepadMask |= 1 << state->gs_id;
         input->gamepads_count++;
-        return state;
+        return true;
     } else {
         commons_log_warn("Input", "Unrecognized game controller %s. GUID: %s", name, guidstr);
     }
-    return NULL;
+    return false;
 }
 
 void app_input_close_gamepad(app_input_t *input, SDL_JoystickID sdl_id) {

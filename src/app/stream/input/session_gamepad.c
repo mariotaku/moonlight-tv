@@ -616,6 +616,17 @@ void stream_input_update_touchpad_tap_hold(stream_input_t *input) {
     }
 }
 
+void stream_input_handle_joy_added(stream_input_t *input, const SDL_JoyDeviceEvent *event) {
+    SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(event->which);
+    if (id < 0 || input->view_only) {
+        return;
+    }
+    app_gamepad_state_t *gamepad = app_input_gamepad_state_by_instance_id(input->input, id);
+    if (gamepad != NULL) {
+        stream_input_send_gamepad_arrive(input, gamepad);
+    }
+}
+
 void stream_input_send_gamepad_arrive(const stream_input_t *input, app_gamepad_state_t *gamepad) {
     uint8_t type = LI_CTYPE_XBOX;
     uint16_t capabilities = LI_CCAP_ANALOG_TRIGGERS;
