@@ -99,6 +99,7 @@ void app_start_text_input(app_ui_input_t *input, int x, int y, int w, int h) {
     }
     lv_sdl_key_input_release_key(input->key.indev);
     input->text_input_active = true;
+    input->text_input_pending = true;
     lv_async_call_cancel((lv_async_cb_t) app_input_apply_text_input_mode, input);
     lv_async_call((lv_async_cb_t) app_input_apply_text_input_mode, input);
 }
@@ -110,7 +111,7 @@ void app_stop_text_input(app_ui_input_t *input) {
 }
 
 bool app_text_input_state_update(app_ui_input_t *input) {
-    if (input->text_input_active && !SDL_IsTextInputActive()) {
+    if (input->text_input_active && !input->text_input_pending && !SDL_IsTextInputActive()) {
         input->text_input_active = false;
         return true;
     }
@@ -141,6 +142,7 @@ static void app_input_populate_group(app_ui_input_t *input) {
 }
 
 static void app_input_apply_text_input_mode(app_ui_input_t *input) {
+    input->text_input_pending = false;
     if (input->text_input_active == SDL_IsTextInputActive()) {
         return;
     }

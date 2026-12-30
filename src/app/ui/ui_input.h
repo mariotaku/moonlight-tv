@@ -35,6 +35,7 @@ struct app_ui_input_t {
     app_ui_input_lv_pair_t button;
     app_ui_input_mode_t mode;
     bool text_input_active;
+    bool text_input_pending;
 };
 
 void app_ui_input_init(app_ui_input_t *input, app_ui_t *ui);
