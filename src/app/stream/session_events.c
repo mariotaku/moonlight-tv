@@ -2,6 +2,12 @@
 #include "session_priv.h"
 
 
+void session_gamepad_added(session_t *session, app_gamepad_state_t *gamepad) {
+    if (session_accepting_input(session) && !session->input.view_only) {
+        stream_input_send_gamepad_arrive(&session->input, gamepad);
+    }
+}
+
 bool session_handle_input_event(session_t *session, const SDL_Event *event) {
     if (!session_accepting_input(session)) {
         return false;
@@ -30,10 +36,6 @@ bool session_handle_input_event(session_t *session, const SDL_Event *event) {
         case SDL_CONTROLLERTOUCHPADMOTION:
         case SDL_CONTROLLERTOUCHPADUP: {
             stream_input_handle_ctouchpad(input, &event->ctouchpad);
-            break;
-        }
-        case SDL_CONTROLLERDEVICEADDED: {
-            stream_input_handle_cdevice(input, &event->cdevice);
             break;
         }
         case SDL_MOUSEMOTION: {

@@ -227,9 +227,12 @@ static int app_event_filter(void *userdata, SDL_Event *event) {
         case SDL_CONTROLLERDEVICEADDED:
         case SDL_CONTROLLERDEVICEREMOVED:
         case SDL_CONTROLLERDEVICEREMAPPED: {
-            app_input_handle_event(&app->input, event);
+            // SDL add events carry a device index, not an instance ID. Announce only after opening it.
+            app_gamepad_state_t *added = app_input_handle_event(&app->input, event);
             if (app->session != NULL) {
-                session_handle_input_event(app->session, event);
+                if (added != NULL) {
+                    session_gamepad_added(app->session, added);
+                }
                 return 0;
             }
             break;

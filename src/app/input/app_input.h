@@ -57,4 +57,5 @@ void app_input_init(app_input_t *input, app_t *app);
 
 void app_input_deinit(app_input_t *input);
 
-void app_input_handle_event(app_input_t *input, const SDL_Event *event);
+// Returns the newly opened gamepad on a successful joystick add, otherwise NULL.
+app_gamepad_state_t *app_input_handle_event(app_input_t *input, const SDL_Event *event);

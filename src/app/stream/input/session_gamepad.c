@@ -616,17 +616,6 @@ void stream_input_update_touchpad_tap_hold(stream_input_t *input) {
     }
 }
 
-void stream_input_handle_cdevice(stream_input_t *input, const SDL_ControllerDeviceEvent *event) {
-    app_gamepad_state_t *gamepad = app_input_gamepad_state_by_instance_id(input->input, event->which);
-    if (gamepad == NULL) {
-        return;
-    }
-    if (input->view_only) {
-        return;
-    }
-    stream_input_send_gamepad_arrive(input, gamepad);
-}
-
 void stream_input_send_gamepad_arrive(const stream_input_t *input, app_gamepad_state_t *gamepad) {
     uint8_t type = LI_CTYPE_XBOX;
     uint16_t capabilities = LI_CCAP_ANALOG_TRIGGERS;
