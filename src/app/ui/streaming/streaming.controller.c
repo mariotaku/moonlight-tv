@@ -328,6 +328,7 @@ bool show_overlay(streaming_controller_t *controller) {
     streaming_refresh_stats();
 
     app_stop_text_input(&controller->global->ui.input);
+    session_screen_keyboard_closed(controller->global->session);
 
     update_buttons_layout(controller);
     return true;
