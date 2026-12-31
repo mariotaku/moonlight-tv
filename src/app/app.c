@@ -227,10 +227,13 @@ static int app_event_filter(void *userdata, SDL_Event *event) {
         case SDL_CONTROLLERDEVICEADDED:
         case SDL_CONTROLLERDEVICEREMOVED:
         case SDL_CONTROLLERDEVICEREMAPPED: {
-            app_input_handle_event(&app->input, event);
-            if (app->session != NULL) {
+            // Notify the stream while the joystick is open and its slot is known.
+            if (app->session != NULL && event->type == SDL_JOYDEVICEREMOVED) {
                 session_handle_input_event(app->session, event);
-                return 0;
+            }
+            app_input_handle_event(&app->input, event);
+            if (app->session != NULL && event->type == SDL_JOYDEVICEADDED) {
+                session_handle_input_event(app->session, event);
             }
             break;
         }
