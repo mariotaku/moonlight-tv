@@ -8,6 +8,7 @@
 #include "input/input_gamepad.h"
 #include "stream/connection/session_connection.h"
 #include "stream/audio/session_audio.h"
+#include "stream/audio/opus_layout.h"
 #include "stream/video/session_video.h"
 #include "app_session.h"
 #include "backend/pcmanager/worker/worker.h"
@@ -31,9 +32,10 @@ int session_worker(session_t *session) {
     GS_CLIENT client = app_gs_client_new(app);
     const char *surround_params = NULL;
 #if TARGET_WEBOS
+    char surround_params_buf[16];
     if (session->config.stream.audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND) {
-        // 6 channels, 4 streams, 2 coupled streams, FL, FR, SL, SR, FC, LFE
-        surround_params = "642014523";
+        opus_layout_surround_params(&opus_layout_lg_surround, surround_params_buf, sizeof(surround_params_buf));
+        surround_params = surround_params_buf;
     }
 #endif
     int ret = gs_start_app(client, server, &session->config.stream, appId, server->isGfe, session->config.sops,

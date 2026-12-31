@@ -4,6 +4,7 @@
 #include <opus_multistream.h>
 
 #include "ss4s.h"
+#include "opus_layout.h"
 #include "stream/connection/session_connection.h"
 #include "stream/session_priv.h"
 #include "logging.h"
@@ -22,13 +23,19 @@ static size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, 
 
 static void aud_buffers_free();
 
-static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATION opusConfig, void *context,
+static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATION hostConfig, void *context,
                     int arFlags) {
-    (void) audioConfiguration;
     (void) arFlags;
     memset(&audio_stream_info, 0, sizeof(audio_stream_info));
     session = context;
     player = session->player;
+    OPUS_MULTISTREAM_CONFIGURATION config = *hostConfig;
+    const OPUS_MULTISTREAM_CONFIGURATION *opusConfig = &config;
+#if TARGET_WEBOS
+    if (audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND) {
+        opus_layout_restore_requested(&opus_layout_lg_surround, &config);
+    }
+#endif
     SS4S_AudioCodec codec = SS4S_AUDIO_PCM_S16LE;
     size_t codecDataLen = 0;
     SS4S_AudioInfo info = {
