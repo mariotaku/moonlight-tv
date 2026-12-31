@@ -616,14 +616,22 @@ void stream_input_update_touchpad_tap_hold(stream_input_t *input) {
     }
 }
 
-void stream_input_handle_joy_added(stream_input_t *input, const SDL_JoyDeviceEvent *event) {
-    SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(event->which);
+void stream_input_handle_joy_device(stream_input_t *input, const SDL_JoyDeviceEvent *event) {
+    // SDL supplies a device index on add and an instance ID on removal.
+    bool added = event->type == SDL_JOYDEVICEADDED;
+    SDL_JoystickID id = added ? SDL_JoystickGetDeviceInstanceID(event->which) : event->which;
     if (id < 0 || input->view_only) {
         return;
     }
     app_gamepad_state_t *gamepad = app_input_gamepad_state_by_instance_id(input->input, id);
-    if (gamepad != NULL) {
+    if (gamepad == NULL) {
+        return;
+    }
+    if (added) {
         stream_input_send_gamepad_arrive(input, gamepad);
+    } else {
+        short mask = input->input->activeGamepadMask & ~(1 << gamepad->gs_id);
+        LiSendMultiControllerEvent(gamepad->gs_id, mask, 0, 0, 0, 0, 0, 0, 0);
     }
 }
 

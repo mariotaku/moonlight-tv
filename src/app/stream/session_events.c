@@ -32,9 +32,9 @@ bool session_handle_input_event(session_t *session, const SDL_Event *event) {
             stream_input_handle_ctouchpad(input, &event->ctouchpad);
             break;
         }
+        case SDL_JOYDEVICEREMOVED:
         case SDL_JOYDEVICEADDED: {
-            // The app opens the controller on this event, which can follow SDL_CONTROLLERDEVICEADDED.
-            stream_input_handle_joy_added(input, &event->jdevice);
+            stream_input_handle_joy_device(input, &event->jdevice);
             break;
         }
         case SDL_MOUSEMOTION: {
