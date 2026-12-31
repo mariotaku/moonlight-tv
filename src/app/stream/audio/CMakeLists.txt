@@ -1,1 +1,1 @@
-target_sources(moonlight-lib PRIVATE session_audio.c opus_layout.c)
+target_sources(moonlight-lib PRIVATE session_audio.c opus_layout.c opus_transcoder.c)

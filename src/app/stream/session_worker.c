@@ -31,13 +31,12 @@ int session_worker(session_t *session) {
     commons_log_info("Session", "Launch app %d...", appId);
     GS_CLIENT client = app_gs_client_new(app);
     const char *surround_params = NULL;
-#if TARGET_WEBOS
     char surround_params_buf[16];
-    if (session->config.stream.audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND) {
-        opus_layout_surround_params(&opus_layout_lg_surround, surround_params_buf, sizeof(surround_params_buf));
+    const SS4S_OpusLayout *layout = session_audio_requested_layout(session, session->config.stream.audioConfiguration);
+    if (layout != NULL) {
+        opus_layout_surround_params(layout, surround_params_buf, sizeof(surround_params_buf));
         surround_params = surround_params_buf;
     }
-#endif
     int ret = gs_start_app(client, server, &session->config.stream, appId, server->isGfe, session->config.sops,
                            session->config.local_audio, app_input_gamepads_mask(&app->input), surround_params);
     if (ret != GS_OK) {

@@ -5,6 +5,8 @@
 
 #include "ss4s.h"
 #include "opus_layout.h"
+#include "opus_transcoder.h"
+#include "session_audio.h"
 #include "stream/connection/session_connection.h"
 #include "stream/session_priv.h"
 #include "logging.h"
@@ -14,6 +16,7 @@
 static session_t *session = NULL;
 static SS4S_Player *player = NULL;
 static OpusMSDecoder *decoder = NULL;
+static opus_transcoder_t *transcoder = NULL;
 static unsigned char *buffer = NULL;
 static int frame_size = 0, unit_size = 0;
 
@@ -23,6 +26,24 @@ static size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, 
 
 static void aud_buffers_free();
 
+static SS4S_AudioInfo audio_info(int channels, int sampleRate) {
+    SS4S_AudioInfo info = {
+            .numOfChannels = channels,
+            .appName = "Moonlight",
+            .streamName = "Streaming",
+            .sampleRate = sampleRate,
+            .samplesPerFrame = SAMPLES_PER_FRAME,
+    };
+    return info;
+}
+
+const SS4S_OpusLayout *session_audio_requested_layout(const session_t *session, int audioConfiguration) {
+    int channels = CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(audioConfiguration);
+    // Hosts always send 48 kHz audio
+    SS4S_AudioInfo info = audio_info(channels, 48000);
+    return opus_layout_requested(&session->audio_cap, SS4S_GetAudioPreferredCodecs(&info), channels);
+}
+
 static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATION hostConfig, void *context,
                     int arFlags) {
     (void) arFlags;
@@ -31,20 +52,13 @@ static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATIO
     player = session->player;
     OPUS_MULTISTREAM_CONFIGURATION config = *hostConfig;
     const OPUS_MULTISTREAM_CONFIGURATION *opusConfig = &config;
-#if TARGET_WEBOS
-    if (audioConfiguration == AUDIO_CONFIGURATION_51_SURROUND) {
-        opus_layout_restore_requested(&opus_layout_lg_surround, &config);
+    const SS4S_OpusLayout *requested = session_audio_requested_layout(session, audioConfiguration);
+    if (requested != NULL) {
+        opus_layout_restore_requested(requested, &config);
     }
-#endif
     SS4S_AudioCodec codec = SS4S_AUDIO_PCM_S16LE;
     size_t codecDataLen = 0;
-    SS4S_AudioInfo info = {
-            .numOfChannels = opusConfig->channelCount,
-            .appName = "Moonlight",
-            .streamName = "Streaming",
-            .sampleRate = opusConfig->sampleRate,
-            .samplesPerFrame = SAMPLES_PER_FRAME,
-    };
+    SS4S_AudioInfo info = audio_info(opusConfig->channelCount, opusConfig->sampleRate);
     if (session->audio_cap.codecs & SS4S_AUDIO_OPUS && SS4S_GetAudioPreferredCodecs(&info) & SS4S_AUDIO_OPUS) {
         codec = SS4S_AUDIO_OPUS;
         decoder = NULL;
@@ -53,7 +67,21 @@ static int aud_init(int audioConfiguration, const POPUS_MULTISTREAM_CONFIGURATIO
             commons_log_error("Session", "Audio init: failed to allocate codec data buffer");
             return -1;
         }
-        codecDataLen = opus_head_serialize(opusConfig, buffer);
+        const SS4S_OpusLayout *layout = &session->audio_cap.opusSurroundLayout;
+        if (layout->channels == config.channelCount && !opus_layout_matches(layout, &config)) {
+            commons_log_warn("Session", "Host sends an unsupported channel layout, enabling re-encoding. "
+                                        "This will introduce audio latency");
+            transcoder = opus_transcoder_create(&config, layout);
+            if (transcoder == NULL) {
+                commons_log_error("Session", "Audio init: failed to create Opus transcoder");
+                aud_buffers_free();
+                return -1;
+            }
+            config.streams = layout->streams;
+            config.coupledStreams = layout->coupled;
+            memcpy(config.mapping, layout->mapping, layout->channels);
+        }
+        codecDataLen = opus_head_serialize(&config, buffer);
     } else {
         int rc;
         decoder = opus_multistream_decoder_create(opusConfig->sampleRate, opusConfig->channelCount, opusConfig->streams,
@@ -111,6 +139,10 @@ static void aud_buffers_free() {
         opus_multistream_decoder_destroy(decoder);
         decoder = NULL;
     }
+    if (transcoder != NULL) {
+        opus_transcoder_destroy(transcoder);
+        transcoder = NULL;
+    }
     free(buffer);
     buffer = NULL;
 }
@@ -120,6 +152,14 @@ static void aud_feed(char *sampleData, int sampleLength) {
         int decode_len = opus_multistream_decode(decoder, (unsigned char *) sampleData, sampleLength,
                                                  (opus_int16 *) buffer, frame_size, 0);
         SS4S_PlayerAudioFeed(player, buffer, unit_size * decode_len);
+    } else if (transcoder != NULL) {
+        const unsigned char *packet = NULL;
+        int size = opus_transcoder_process(transcoder, (unsigned char *) sampleData, sampleLength, &packet);
+        if (size < 0) {
+            commons_log_warn("Session", "Failed to re-encode audio packet: %s", opus_strerror(size));
+            return;
+        }
+        SS4S_PlayerAudioFeed(player, packet, size);
     } else {
         SS4S_PlayerAudioFeed(player, (unsigned char *) sampleData, sampleLength);
     }
