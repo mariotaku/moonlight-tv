@@ -85,6 +85,14 @@ void session_destroy(session_t *session) {
     session_interrupt(session, false, STREAMING_INTERRUPT_QUIT);
     session_input_deinit(&session->input);
     SDL_WaitThread(session->thread, NULL);
+    // Controllers outlive the stream. Stop motors after the last possible feedback callback.
+    app_input_t *input = session->input.input;
+    for (int i = 0; i < app_input_get_max_gamepads(input); i++) {
+        if (app_input_gamepad_state_by_index(input, i)) {
+            app_input_gamepad_rumble(input, i, 0, 0);
+            app_input_gamepad_rumble_triggers(input, i, 0, 0);
+        }
+    }
     serverdata_free(session->server);
     SDL_DestroyCond(session->cond);
     SDL_DestroyMutex(session->mutex);
