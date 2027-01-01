@@ -27,3 +27,12 @@ bool opus_layout_matches(const SS4S_OpusLayout *layout, const OPUS_MULTISTREAM_C
  * @return true if config was changed
  */
 bool opus_layout_restore_requested(const SS4S_OpusLayout *requested, OPUS_MULTISTREAM_CONFIGURATION *config);
+
+/**
+ * Writes the OpusHead header (RFC 7845) which describes packets of this configuration. Its channel mapping is listed in
+ * the order the header uses, e.g. FL, C, FR, RL, RR, LFE for 5.1, while config uses FL, FR, C, LFE, RL, RR.
+ *
+ * @param data Receives the header, of 21 bytes plus one per channel
+ * @return Size of the header
+ */
+size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, unsigned char *data);

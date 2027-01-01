@@ -22,8 +22,6 @@ static int frame_size = 0, unit_size = 0;
 
 AUDIO_INFO audio_stream_info;
 
-static size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, unsigned char *data);
-
 static void aud_buffers_free();
 
 static SS4S_AudioInfo audio_info(int channels, int sampleRate) {
@@ -163,34 +161,6 @@ static void aud_feed(char *sampleData, int sampleLength) {
     } else {
         SS4S_PlayerAudioFeed(player, (unsigned char *) sampleData, sampleLength);
     }
-}
-
-static size_t opus_head_serialize(const OPUS_MULTISTREAM_CONFIGURATION *config, unsigned char *data) {
-    unsigned char *ptr = data;
-    // 1. Magic Signature:
-    ptr = memcpy(ptr, "OpusHead", 8) + 8;
-    // 2. Version (8 bits, unsigned):
-    *ptr++ = 1;
-    // 3. Output Channel Count 'C' (8 bits, unsigned):
-    *ptr++ = config->channelCount;
-    // 4. Pre-skip (16 bits, unsigned, little-endian):
-    uint16_t preskip = SDL_SwapLE16(0);
-    ptr = memcpy(ptr, &preskip, 2) + 2;
-    // 5. Input Sample Rate (32 bits, unsigned, little-endian):
-    uint32_t sampleRate = SDL_SwapLE32(config->sampleRate);
-    ptr = memcpy(ptr, &sampleRate, 4) + 4;
-    // 6. Output Gain (16 bits, signed, little-endian):
-    int16_t outputGain = SDL_SwapLE16(0);
-    ptr = memcpy(ptr, &outputGain, 2) + 2;
-    // 7. Channel Mapping Family (8 bits, unsigned):
-    *ptr++ = 1;
-    // 8.1. Stream Count 'N' (8 bits, unsigned):
-    *ptr++ = config->streams;
-    // 8.2. Coupled Stream Count 'M' (8 bits, unsigned):
-    *ptr++ = config->coupledStreams;
-    // 8.3. Channel Mapping (8*C bits):
-    ptr = memcpy(ptr, config->mapping, config->channelCount) + config->channelCount;
-    return ptr - data;
 }
 
 AUDIO_RENDERER_CALLBACKS ss4s_aud_callbacks = {
