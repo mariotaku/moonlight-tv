@@ -18,6 +18,11 @@
 
 #pragma once
 #include "Limelight.h"
+#include "ss4s.h"
+#include "stream/session.h"
 
 extern AUDIO_RENDERER_CALLBACKS ss4s_aud_callbacks;
+
+/** The Opus layout to ask the host for when starting this session's stream, or NULL for none */
+const SS4S_OpusLayout *session_audio_requested_layout(const session_t *session, int audioConfiguration);
 
